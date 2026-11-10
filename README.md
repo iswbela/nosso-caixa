@@ -58,6 +58,8 @@ npm run typecheck
 
 ## Publicação (Vercel + Neon)
 
+Site: **https://nosso-caixa-phi.vercel.app**
+
 O site oficial roda na **Vercel**, com o banco **Neon** (PostgreSQL serverless). Nenhum dos
 dois "dorme" como o plano grátis do Render: as funções sobem em milissegundos e o Neon
 acorda em menos de 1 segundo.
