@@ -1,0 +1,121 @@
+"use client";
+
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { currentMonth, monthKey, parseMonthKey } from "@/lib/month";
+import { api } from "@/lib/client";
+import { FormHost, type FormRequest } from "./Forms";
+
+export interface PersonLite {
+  userId: string;
+  name: string;
+  color: string;
+  role: "OWNER" | "MEMBER";
+}
+export interface CardLite {
+  id: string;
+  label: string;
+  ownerId: string;
+}
+
+interface Ctx {
+  viewerId: string;
+  isOwner: boolean;
+  people: PersonLite[];
+  cards: CardLite[];
+  month: number;
+  setMonth: (m: number) => void;
+  person: (id: string) => PersonLite | undefined;
+  openForm: (f: FormRequest) => void;
+  toast: (msg: string) => void;
+  /** Chama a API, mostra erro em toast e atualiza os dados da página. */
+  mutate: (method: string, url: string, data?: unknown, okMsg?: string) => Promise<boolean>;
+}
+
+const AppCtx = createContext<Ctx | null>(null);
+
+export function useApp() {
+  const c = useContext(AppCtx);
+  if (!c) throw new Error("useApp fora do AppProvider");
+  return c;
+}
+
+export function AppProvider({
+  viewerId,
+  isOwner,
+  people,
+  cards,
+  children,
+}: {
+  viewerId: string;
+  isOwner: boolean;
+  people: PersonLite[];
+  cards: CardLite[];
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const month = parseMonthKey(params.get("m")) ?? currentMonth();
+  const [form, setForm] = useState<FormRequest | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const toast = useCallback((m: string) => {
+    setMsg(m);
+    window.setTimeout(() => setMsg((cur) => (cur === m ? null : cur)), 3200);
+  }, []);
+
+  const setMonth = useCallback(
+    (m: number) => {
+      const q = new URLSearchParams(params.toString());
+      if (m === currentMonth()) q.delete("m");
+      else q.set("m", monthKey(m));
+      const s = q.toString();
+      router.push(s ? `${pathname}?${s}` : pathname);
+    },
+    [params, pathname, router],
+  );
+
+  const mutate = useCallback(
+    async (method: string, url: string, data?: unknown, okMsg?: string) => {
+      try {
+        await api(method, url, data);
+        router.refresh();
+        if (okMsg) toast(okMsg);
+        return true;
+      } catch (e) {
+        toast((e as Error).message);
+        return false;
+      }
+    },
+    [router, toast],
+  );
+
+  const value = useMemo<Ctx>(
+    () => ({
+      viewerId,
+      isOwner,
+      people,
+      cards,
+      month,
+      setMonth,
+      person: (id) => people.find((p) => p.userId === id),
+      openForm: setForm,
+      toast,
+      mutate,
+    }),
+    [viewerId, isOwner, people, cards, month, setMonth, toast, mutate],
+  );
+
+  return (
+    <AppCtx.Provider value={value}>
+      {children}
+      {form && <FormHost req={form} onClose={() => setForm(null)} />}
+      {msg && (
+        <div className="toast" role="status">
+          {msg}
+        </div>
+      )}
+    </AppCtx.Provider>
+  );
+}

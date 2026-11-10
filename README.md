@@ -1,0 +1,98 @@
+# Nosso Caixa
+
+Finanças compartilhadas para casais, famílias e grupos (repúblicas, casa de praia…).
+Cada pessoa tem seu login e participa de um ou mais **grupos**; as contas da casa são
+divididas entre os membros e o sistema calcula quem devolve quanto para quem.
+
+## Funcionalidades
+
+- **Visão geral**: saldo previsto do mês, contas a pagar por dia de vencimento, divisão da casa
+  com acerto via Pix, cartões com fatura/limite livre/próximas faturas, custo de moradia e
+  destaques de valores estimados.
+- **Login** com e-mail e senha (bcrypt) e sessão JWT em cookie `httpOnly`.
+- **Grupos e convites**: links de convite de uso único (válidos por 7 dias), donos e membros,
+  troca rápida entre grupos.
+- **Divisão**: proporcional à renda, partes iguais ou percentuais definidos.
+- **Contas** fixas, avulsas ou por N meses; da casa (divididas) ou pessoais; marcação de paga por mês.
+- **Cartões**: compras à vista, parceladas (até 24x) e assinaturas; cada compra vai para um
+  cartão e pode ser compartilhada com o grupo.
+- **Renda**, **dia a dia**, **reserva** (com meta) e **fluxo de caixa** de 12 meses.
+- Tema claro/escuro e layout responsivo.
+
+## Stack
+
+Next.js 15 (App Router) · React 19 · TypeScript · Prisma 6 · PostgreSQL · Zod · jose · bcryptjs.
+
+Valores monetários são guardados em **centavos (inteiros)** e meses como índice
+`ano * 12 + (mês - 1)`. As regras de negócio ficam em [src/lib/finance.ts](src/lib/finance.ts),
+sem dependência do banco, com testes em [src/lib/finance.test.ts](src/lib/finance.test.ts).
+
+## Rodando localmente
+
+Pré-requisitos: Node 20+ e Docker.
+
+```bash
+cp .env.example .env          # ajuste AUTH_SECRET
+docker compose up -d db       # sobe só o PostgreSQL
+npm install
+npm run db:deploy             # aplica as migrações
+npm run db:seed               # (opcional) dados de demonstração
+npm run dev
+```
+
+Acesse http://localhost:3000. Com o seed, entre com `demo@nossocaixa.app` / `demo12345`
+(ou `esposa@nossocaixa.app`, mesma senha) e navegue até **Dezembro 2026**.
+
+Tudo em containers (banco + app, com seed demo):
+
+```bash
+docker compose up --build
+```
+
+Testes e checagem de tipos:
+
+```bash
+npm test
+npm run typecheck
+```
+
+## Subindo na nuvem
+
+O app é **stateless** (sessão em JWT, nada em disco), então escala horizontalmente atrás
+de um load balancer. A imagem Docker usa o build `standalone` do Next.js e aplica as
+migrações na subida (`prisma migrate deploy`, que usa lock no banco e é seguro com várias réplicas).
+
+1. Crie um PostgreSQL gerenciado (Azure Database for PostgreSQL, AWS RDS, Google Cloud SQL,
+   Neon, Supabase…), com encoding **UTF-8**.
+2. Gere a imagem: `docker build -t nosso-caixa .` e envie para o registry do provedor.
+3. Rode o container (Azure Container Apps, AWS ECS/App Runner, Cloud Run, Fly.io, Render…)
+   expondo a porta **3000** com as variáveis:
+
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `DATABASE_URL` | sim | String de conexão do PostgreSQL (use `?sslmode=require` em bancos gerenciados) |
+| `AUTH_SECRET` | sim | Segredo das sessões, mínimo 32 caracteres (`openssl rand -base64 48`). Guarde no cofre de segredos do provedor |
+| `APP_URL` | sim | URL pública (ex.: `https://nossocaixa.seudominio.com`), usada nos links de convite |
+| `SEED_DEMO` | não | `true` cria os usuários demo na subida. Deixe desligado em produção |
+| `SKIP_MIGRATIONS` | não | `true` para não migrar na subida (se você migrar via pipeline) |
+
+4. Health check: `GET /api/health` (retorna 503 se o banco estiver fora).
+5. Sirva por HTTPS. O cookie de sessão é `Secure` em produção.
+
+### Para escalar mais
+
+- Use um pool de conexões (PgBouncer, ou `connection_limit` na `DATABASE_URL`) quando houver muitas réplicas.
+- O rate limit de login/cadastro ([src/lib/rate-limit.ts](src/lib/rate-limit.ts)) fica em memória, por
+  instância. Com várias réplicas, troque por Redis/Upstash ou pelo rate limit do gateway/WAF.
+- Todas as consultas são filtradas por `groupId`, com índices nas tabelas.
+
+## Estrutura
+
+```
+prisma/              schema, migrações e seed demo
+src/app/(app)/       páginas autenticadas (visão geral, fluxo, cartões, casa, reserva, renda, contas)
+src/app/api/         API REST (auth, grupos, convites, contas, cartões, compras, pagamentos…)
+src/app/login|cadastro|convite/   telas públicas
+src/components/      UI (painel, formulários, sidebar, ilustrações)
+src/lib/             regras de negócio, autenticação, validação, acesso ao banco
+```

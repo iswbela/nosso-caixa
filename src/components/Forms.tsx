@@ -1,0 +1,550 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { api } from "@/lib/client";
+import { monthLabel } from "@/lib/month";
+import { useApp } from "./AppProvider";
+import { Field, Modal, MoneyInput, Switch } from "./ui";
+
+export interface BillData {
+  id: string;
+  payerId: string;
+  title: string;
+  amount: number;
+  dueDay: number;
+  category: string;
+  shared: boolean;
+  housing: boolean;
+  estimated: boolean;
+  icon: string;
+  note: string | null;
+  startMonth: number;
+  endMonth: number | null;
+}
+export interface PurchaseData {
+  id: string;
+  cardId: string;
+  description: string;
+  amount: number;
+  installments: number;
+  firstMonth: number;
+  recurring: boolean;
+  endMonth: number | null;
+  shared: boolean;
+}
+export interface IncomeData {
+  id: string;
+  userId: string;
+  description: string;
+  amount: number;
+  startMonth: number;
+  endMonth: number | null;
+}
+export interface CardData {
+  id: string;
+  ownerId: string;
+  bank: string;
+  name: string;
+  color: string;
+  closingDay: number;
+  dueDay: number;
+  limit: number;
+  housing: boolean;
+  archived: boolean;
+}
+
+export type FormRequest =
+  | { type: "bill"; initial?: Partial<BillData> }
+  | { type: "purchase"; initial?: Partial<PurchaseData> }
+  | { type: "income"; initial?: Partial<IncomeData> }
+  | { type: "card"; initial?: Partial<CardData> };
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  MORADIA: "Moradia",
+  CASA: "Casa",
+  PESSOAL: "Pessoal",
+  RESERVA: "Reserva",
+  FAMILIA: "Família",
+  SAUDE: "Saúde",
+  EDUCACAO: "Educação",
+  TRANSPORTE: "Transporte",
+  OUTROS: "Outros",
+};
+export const ICON_LABEL: Record<string, string> = {
+  receipt: "Conta",
+  key: "Chave (aluguel)",
+  building: "Prédio (condomínio)",
+  home: "Casa",
+  bolt: "Luz",
+  wifi: "Internet",
+  water: "Água",
+  flame: "Gás",
+  card: "Cartão",
+  piggy: "Cofrinho",
+  heart: "Coração",
+  car: "Carro",
+  book: "Livro",
+  cart: "Mercado",
+  tool: "Obra / reforma",
+};
+export const CARD_COLORS = ["#1f2023", "#ec7000", "#820ad1", "#cc0000", "#1f4fd1", "#0b7a3e", "#b8892d", "#4b5563"];
+
+type Recurrence = "monthly" | "once" | "months";
+
+function recurrenceOf(start: number, end: number | null | undefined): { mode: Recurrence; n: number } {
+  if (end == null) return { mode: "monthly", n: 12 };
+  if (end === start) return { mode: "once", n: 1 };
+  return { mode: "months", n: end - start + 1 };
+}
+
+function RecurrenceField({
+  mode,
+  n,
+  start,
+  onMode,
+  onN,
+}: {
+  mode: Recurrence;
+  n: number;
+  start: number;
+  onMode: (m: Recurrence) => void;
+  onN: (n: number) => void;
+}) {
+  return (
+    <div className="field-row">
+      <Field label="Repetição" hint={`A partir de ${monthLabel(start)}`}>
+        <select className="input" value={mode} onChange={(e) => onMode(e.target.value as Recurrence)}>
+          <option value="monthly">Todo mês</option>
+          <option value="once">Só neste mês</option>
+          <option value="months">Por alguns meses</option>
+        </select>
+      </Field>
+      {mode === "months" ? (
+        <Field label="Quantos meses">
+          <input
+            className="input"
+            type="number"
+            min={2}
+            max={120}
+            value={n}
+            onChange={(e) => onN(Math.max(2, Number(e.target.value) || 2))}
+          />
+        </Field>
+      ) : (
+        <div />
+      )}
+    </div>
+  );
+}
+
+function useSubmit(onClose: () => void) {
+  const router = useRouter();
+  const { toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run(method: string, url: string, data?: unknown, ok?: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(method, url, data);
+      router.refresh();
+      onClose();
+      if (ok) toast(ok);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, run };
+}
+
+function Footer({
+  busy,
+  onClose,
+  onDelete,
+  label = "Salvar",
+}: {
+  busy: boolean;
+  onClose: () => void;
+  onDelete?: () => void;
+  label?: string;
+}) {
+  return (
+    <>
+      {onDelete && (
+        <button type="button" className="btn danger ghost" style={{ marginRight: "auto" }} onClick={onDelete} disabled={busy}>
+          Excluir
+        </button>
+      )}
+      <button type="button" className="btn" onClick={onClose}>
+        Cancelar
+      </button>
+      <button type="submit" form="nc-form" className="btn primary" disabled={busy}>
+        {busy ? "Salvando…" : label}
+      </button>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Conta
+
+function BillForm({ initial, onClose }: { initial?: Partial<BillData>; onClose: () => void }) {
+  const { people, viewerId, month } = useApp();
+  const editing = Boolean(initial?.id);
+  const start = initial?.startMonth ?? month;
+  const rec = recurrenceOf(start, editing ? initial?.endMonth : null);
+  const [f, setF] = useState({
+    title: initial?.title ?? "",
+    amount: initial?.amount ?? 0,
+    dueDay: initial?.dueDay ?? 5,
+    category: initial?.category ?? "CASA",
+    payerId: initial?.payerId ?? viewerId,
+    shared: initial?.shared ?? people.length > 1,
+    housing: initial?.housing ?? false,
+    estimated: initial?.estimated ?? false,
+    icon: initial?.icon ?? "receipt",
+    note: initial?.note ?? "",
+  });
+  const [mode, setMode] = useState<Recurrence>(rec.mode);
+  const [n, setN] = useState(rec.n);
+  const { busy, error, run } = useSubmit(onClose);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const endMonth = mode === "monthly" ? null : mode === "once" ? start : start + n - 1;
+    const data = { ...f, note: f.note || null, startMonth: start, endMonth };
+    if (editing) run("PATCH", `/api/bills/${initial!.id}`, data, "Conta atualizada");
+    else run("POST", "/api/bills", data, "Conta adicionada");
+  }
+
+  return (
+    <Modal
+      title={editing ? "Editar conta" : "Nova conta"}
+      onClose={onClose}
+      footer={
+        <Footer
+          busy={busy}
+          onClose={onClose}
+          onDelete={
+            editing
+              ? () => confirm("Excluir esta conta de todos os meses?") && run("DELETE", `/api/bills/${initial!.id}`, undefined, "Conta excluída")
+              : undefined
+          }
+        />
+      }
+    >
+      <form id="nc-form" className="modal-body" onSubmit={submit}>
+        {error && <div className="error">{error}</div>}
+        <Field label="Nome da conta">
+          <input className="input" autoFocus value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="Ex.: Aluguel" required maxLength={120} />
+        </Field>
+        <div className="field-row">
+          <Field label="Valor">
+            <MoneyInput value={f.amount} onChange={(v) => set("amount", v)} />
+          </Field>
+          <Field label="Dia do vencimento">
+            <input className="input" type="number" min={1} max={31} value={f.dueDay} onChange={(e) => set("dueDay", Number(e.target.value))} required />
+          </Field>
+        </div>
+        <div className="field-row">
+          <Field label="Categoria">
+            <select className="input" value={f.category} onChange={(e) => set("category", e.target.value)}>
+              {Object.entries(CATEGORY_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Quem paga">
+            <select className="input" value={f.payerId} onChange={(e) => set("payerId", e.target.value)}>
+              {people.map((p) => (
+                <option key={p.userId} value={p.userId}>
+                  {p.userId === viewerId ? `${p.name} (você)` : p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <RecurrenceField mode={mode} n={n} start={start} onMode={setMode} onN={setN} />
+        <Switch checked={f.shared} onChange={(v) => set("shared", v)} label="Conta da casa" hint="Dividida entre todas as pessoas do grupo" />
+        <Switch checked={f.housing} onChange={(v) => set("housing", v)} label="Entra no custo de moradia" hint="Aluguel, condomínio, luz, internet…" />
+        <Switch checked={f.estimated} onChange={(v) => set("estimated", v)} label="Valor estimado" hint="Aparece com ≈ e em destaque no painel" />
+        <div className="field-row">
+          <Field label="Ícone">
+            <select className="input" value={f.icon} onChange={(e) => set("icon", e.target.value)}>
+              {Object.entries(ICON_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Observação">
+            <input className="input" value={f.note} onChange={(e) => set("note", e.target.value)} placeholder="Opcional" maxLength={200} />
+          </Field>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Compra no cartão
+
+function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; onClose: () => void }) {
+  const { cards, month, people, openForm } = useApp();
+  const editing = Boolean(initial?.id);
+  const [f, setF] = useState({
+    cardId: initial?.cardId ?? cards[0]?.id ?? "",
+    description: initial?.description ?? "",
+    amount: initial?.amount ?? 0,
+    installments: initial?.installments ?? 1,
+    firstMonth: initial?.firstMonth ?? month,
+    recurring: initial?.recurring ?? false,
+    shared: initial?.shared ?? false,
+  });
+  const { busy, error, run } = useSubmit(onClose);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  if (cards.length === 0) {
+    return (
+      <Modal title="Nova compra no cartão" onClose={onClose}>
+        <div className="modal-body">
+          <div className="empty">
+            Cadastre um cartão primeiro.
+            <button className="btn primary" onClick={() => openForm({ type: "card" })}>
+              Cadastrar cartão
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (editing) run("PATCH", `/api/purchases/${initial!.id}`, f, "Compra atualizada");
+    else run("POST", "/api/purchases", f, "Compra adicionada");
+  }
+
+  const per = f.installments > 1 ? Math.floor(f.amount / f.installments) : f.amount;
+
+  return (
+    <Modal
+      title={editing ? "Editar compra" : "Nova compra no cartão"}
+      onClose={onClose}
+      footer={
+        <Footer
+          busy={busy}
+          onClose={onClose}
+          onDelete={editing ? () => confirm("Excluir esta compra?") && run("DELETE", `/api/purchases/${initial!.id}`, undefined, "Compra excluída") : undefined}
+        />
+      }
+    >
+      <form id="nc-form" className="modal-body" onSubmit={submit}>
+        {error && <div className="error">{error}</div>}
+        <Field label="Cartão">
+          <select className="input" value={f.cardId} onChange={(e) => set("cardId", e.target.value)}>
+            {cards.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Descrição">
+          <input className="input" autoFocus value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="Ex.: Mercado" required maxLength={120} />
+        </Field>
+        <div className="field-row">
+          <Field label={f.recurring ? "Valor mensal" : "Valor total"}>
+            <MoneyInput value={f.amount} onChange={(v) => set("amount", v)} />
+          </Field>
+          <Field label="Parcelas" hint={!f.recurring && f.installments > 1 ? `${f.installments}x de ~R$ ${(per / 100).toFixed(2).replace(".", ",")}` : undefined}>
+            <select className="input" value={f.installments} disabled={f.recurring} onChange={(e) => set("installments", Number(e.target.value))}>
+              {Array.from({ length: 24 }, (_, i) => i + 1).map((i) => (
+                <option key={i} value={i}>
+                  {i === 1 ? "À vista" : `${i}x`}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="Fatura da primeira parcela">
+          <select className="input" value={f.firstMonth} onChange={(e) => set("firstMonth", Number(e.target.value))}>
+            {[-1, 0, 1, 2].map((k) => (
+              <option key={k} value={month + k}>
+                {monthLabel(month + k)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Switch checked={f.recurring} onChange={(v) => set("recurring", v)} label="Assinatura (cobra todo mês)" hint="Streaming, academia, apps…" />
+        {people.length > 1 && (
+          <Switch checked={f.shared} onChange={(v) => set("shared", v)} label="Compra compartilhada" hint="Entra na divisão da casa entre todas as pessoas" />
+        )}
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Renda
+
+function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClose: () => void }) {
+  const { people, viewerId, isOwner, month } = useApp();
+  const editing = Boolean(initial?.id);
+  const start = initial?.startMonth ?? month;
+  const rec = recurrenceOf(start, editing ? initial?.endMonth : null);
+  const [f, setF] = useState({
+    userId: initial?.userId ?? viewerId,
+    description: initial?.description ?? "Salário",
+    amount: initial?.amount ?? 0,
+  });
+  const [mode, setMode] = useState<Recurrence>(rec.mode);
+  const [n, setN] = useState(rec.n);
+  const { busy, error, run } = useSubmit(onClose);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const endMonth = mode === "monthly" ? null : mode === "once" ? start : start + n - 1;
+    const data = { ...f, startMonth: start, endMonth };
+    if (editing) run("PATCH", `/api/incomes/${initial!.id}`, data, "Renda atualizada");
+    else run("POST", "/api/incomes", data, "Renda adicionada");
+  }
+
+  return (
+    <Modal
+      title={editing ? "Editar renda" : "Nova renda"}
+      onClose={onClose}
+      footer={
+        <Footer
+          busy={busy}
+          onClose={onClose}
+          onDelete={editing ? () => confirm("Excluir esta renda?") && run("DELETE", `/api/incomes/${initial!.id}`, undefined, "Renda excluída") : undefined}
+        />
+      }
+    >
+      <form id="nc-form" className="modal-body" onSubmit={submit}>
+        {error && <div className="error">{error}</div>}
+        {isOwner && people.length > 1 && (
+          <Field label="De quem é a renda">
+            <select className="input" value={f.userId} onChange={(e) => setF({ ...f, userId: e.target.value })}>
+              {people.map((p) => (
+                <option key={p.userId} value={p.userId}>
+                  {p.userId === viewerId ? `${p.name} (você)` : p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Descrição">
+          <input className="input" autoFocus value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} required maxLength={120} />
+        </Field>
+        <Field label="Valor líquido mensal">
+          <MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
+        </Field>
+        <RecurrenceField mode={mode} n={n} start={start} onMode={setMode} onN={setN} />
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Cartão
+
+function CardForm({ initial, onClose }: { initial?: Partial<CardData>; onClose: () => void }) {
+  const { people, viewerId } = useApp();
+  const editing = Boolean(initial?.id);
+  const [f, setF] = useState({
+    bank: initial?.bank ?? "",
+    name: initial?.name ?? "",
+    color: initial?.color ?? CARD_COLORS[0],
+    closingDay: initial?.closingDay ?? 28,
+    dueDay: initial?.dueDay ?? 5,
+    limit: initial?.limit ?? 0,
+    ownerId: initial?.ownerId ?? viewerId,
+    housing: initial?.housing ?? false,
+    archived: initial?.archived ?? false,
+  });
+  const { busy, error, run } = useSubmit(onClose);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (editing) run("PATCH", `/api/cards/${initial!.id}`, f, "Cartão atualizado");
+    else run("POST", "/api/cards", f, "Cartão adicionado");
+  }
+
+  return (
+    <Modal
+      title={editing ? "Editar cartão" : "Novo cartão"}
+      onClose={onClose}
+      footer={
+        <Footer
+          busy={busy}
+          onClose={onClose}
+          onDelete={editing ? () => confirm("Excluir o cartão e todas as compras dele?") && run("DELETE", `/api/cards/${initial!.id}`, undefined, "Cartão excluído") : undefined}
+        />
+      }
+    >
+      <form id="nc-form" className="modal-body" onSubmit={submit}>
+        {error && <div className="error">{error}</div>}
+        <div className="field-row">
+          <Field label="Banco">
+            <input className="input" autoFocus value={f.bank} onChange={(e) => set("bank", e.target.value)} placeholder="Ex.: Santander" required maxLength={40} />
+          </Field>
+          <Field label="Nome do cartão">
+            <input className="input" value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Ex.: Unique" maxLength={40} />
+          </Field>
+        </div>
+        <Field label="Cor">
+          <div className="colors">
+            {CARD_COLORS.map((c) => (
+              <button type="button" key={c} className={f.color === c ? "on" : ""} style={{ background: c }} onClick={() => set("color", c)} aria-label={`Cor ${c}`} />
+            ))}
+          </div>
+        </Field>
+        <div className="field-row">
+          <Field label="Dia do fechamento">
+            <input className="input" type="number" min={1} max={31} value={f.closingDay} onChange={(e) => set("closingDay", Number(e.target.value))} />
+          </Field>
+          <Field label="Dia do vencimento">
+            <input className="input" type="number" min={1} max={31} value={f.dueDay} onChange={(e) => set("dueDay", Number(e.target.value))} />
+          </Field>
+        </div>
+        <div className="field-row">
+          <Field label="Limite total">
+            <MoneyInput value={f.limit} onChange={(v) => set("limit", v)} />
+          </Field>
+          <Field label="Titular">
+            <select className="input" value={f.ownerId} onChange={(e) => set("ownerId", e.target.value)}>
+              {people.map((p) => (
+                <option key={p.userId} value={p.userId}>
+                  {p.userId === viewerId ? `${p.name} (você)` : p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        {people.length > 1 && (
+          <Switch checked={f.housing} onChange={(v) => set("housing", v)} label="Cartão da casa" hint="Compras compartilhadas dele contam no custo de moradia" />
+        )}
+        {editing && <Switch checked={f.archived} onChange={(v) => set("archived", v)} label="Arquivar cartão" hint="Some do painel, mas mantém o histórico" />}
+      </form>
+    </Modal>
+  );
+}
+
+export function FormHost({ req, onClose }: { req: FormRequest; onClose: () => void }) {
+  switch (req.type) {
+    case "bill":
+      return <BillForm initial={req.initial} onClose={onClose} />;
+    case "purchase":
+      return <PurchaseForm initial={req.initial} onClose={onClose} />;
+    case "income":
+      return <IncomeForm initial={req.initial} onClose={onClose} />;
+    case "card":
+      return <CardForm initial={req.initial} onClose={onClose} />;
+  }
+}

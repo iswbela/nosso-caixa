@@ -1,0 +1,37 @@
+# Ambiente local completo: PostgreSQL + app.
+#   docker compose up -d db          -> só o banco (para `npm run dev`)
+#   docker compose up --build        -> banco + app em http://localhost:3000
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nossocaixa
+      POSTGRES_PASSWORD: nossocaixa
+      POSTGRES_DB: nossocaixa
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nossocaixa"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://nossocaixa:nossocaixa@db:5432/nossocaixa?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:-troque-este-segredo-local-por-um-valor-aleatorio-longo}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      SEED_DEMO: ${SEED_DEMO:-true}
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:

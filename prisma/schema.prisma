@@ -1,0 +1,216 @@
+// Nosso Caixa — modelo de dados
+// Valores monetários são guardados em centavos (Int) para evitar erros de arredondamento.
+// Meses são guardados como "índice de mês": ano * 12 + (mês - 1). Ex.: dez/2026 = 2026*12 + 11.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+enum SplitMode {
+  INCOME // proporcional à renda de cada membro no mês
+  EQUAL // partes iguais
+  CUSTOM // percentuais definidos manualmente
+}
+
+enum BillCategory {
+  MORADIA
+  CASA
+  PESSOAL
+  RESERVA
+  FAMILIA
+  SAUDE
+  EDUCACAO
+  TRANSPORTE
+  OUTROS
+}
+
+enum PaymentKind {
+  BILL
+  INVOICE
+}
+
+model User {
+  id            String       @id @default(cuid())
+  name          String
+  email         String       @unique
+  passwordHash  String
+  activeGroupId String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  memberships   Membership[]
+}
+
+model Group {
+  id            String            @id @default(cuid())
+  name          String
+  splitMode     SplitMode         @default(INCOME)
+  housingTarget Int               @default(30) // % de referência do salário gasto com moradia
+  reserveGoal   Int               @default(0) // centavos
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  members       Membership[]
+  invites       Invite[]
+  incomes       Income[]
+  cards         Card[]
+  bills         Bill[]
+  purchases     CardPurchase[]
+  payments      Payment[]
+  settlements   Settlement[]
+  reserve       ReserveMovement[]
+}
+
+model Membership {
+  id           String   @id @default(cuid())
+  userId       String
+  groupId      String
+  role         Role     @default(MEMBER)
+  color        String   @default("#2563eb")
+  sharePercent Float    @default(0) // usado quando splitMode = CUSTOM
+  dailyBudget  Int      @default(0) // orçamento "dia a dia" mensal, em centavos
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group        Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+  @@index([groupId])
+}
+
+model Invite {
+  id          String    @id @default(cuid())
+  groupId     String
+  code        String    @unique
+  createdById String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+  group       Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+}
+
+model Income {
+  id          String   @id @default(cuid())
+  groupId     String
+  userId      String
+  description String
+  amount      Int
+  startMonth  Int
+  endMonth    Int? // null = recorrente sem fim
+  createdAt   DateTime @default(now())
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, userId])
+}
+
+model Card {
+  id         String         @id @default(cuid())
+  groupId    String
+  ownerId    String
+  bank       String
+  name       String
+  color      String         @default("#1f2937")
+  closingDay Int
+  dueDay     Int
+  limit      Int
+  housing    Boolean        @default(false) // compras compartilhadas contam como moradia
+  archived   Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  group      Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  purchases  CardPurchase[]
+
+  @@index([groupId])
+}
+
+model CardPurchase {
+  id           String   @id @default(cuid())
+  groupId      String
+  cardId       String
+  createdById  String
+  description  String
+  amount       Int // valor total (ou valor mensal, se recorrente)
+  installments Int      @default(1)
+  firstMonth   Int // mês da fatura da 1ª parcela
+  recurring    Boolean  @default(false) // assinatura: cobra todo mês a partir de firstMonth
+  endMonth     Int? // fim da recorrência (opcional)
+  shared       Boolean  @default(false) // dividida entre os membros do grupo
+  purchasedAt  DateTime @default(now())
+  createdAt    DateTime @default(now())
+  group        Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  card         Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, cardId])
+}
+
+model Bill {
+  id         String       @id @default(cuid())
+  groupId    String
+  payerId    String // quem efetivamente paga a conta
+  title      String
+  amount     Int
+  dueDay     Int
+  category   BillCategory @default(OUTROS)
+  shared     Boolean      @default(false) // conta da casa (dividida)
+  housing    Boolean      @default(false) // entra no cálculo de moradia
+  estimated  Boolean      @default(false) // valor estimado (≈)
+  icon       String       @default("receipt")
+  note       String?
+  startMonth Int
+  endMonth   Int? // null = recorrente sem fim; igual a startMonth = conta única
+  createdAt  DateTime     @default(now())
+  group      Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+}
+
+model Payment {
+  id       String      @id @default(cuid())
+  groupId  String
+  kind     PaymentKind
+  refId    String
+  month    Int
+  paidById String
+  paidAt   DateTime    @default(now())
+  group    Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([kind, refId, month])
+  @@index([groupId, month])
+}
+
+model Settlement {
+  id      String   @id @default(cuid())
+  groupId String
+  month   Int
+  fromId  String
+  toId    String
+  amount  Int
+  doneAt  DateTime @default(now())
+  group   Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, month, fromId, toId])
+}
+
+model ReserveMovement {
+  id          String   @id @default(cuid())
+  groupId     String
+  userId      String
+  amount      Int // positivo = depósito, negativo = retirada
+  description String
+  billId      String?
+  month       Int?
+  date        DateTime @default(now())
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@unique([billId, month])
+}

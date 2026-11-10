@@ -1,0 +1,194 @@
+"use client";
+
+import { useState } from "react";
+import { useApp } from "@/components/AppProvider";
+import { CreditCard } from "@/components/dashboard/Dashboard";
+import type { CardData, PurchaseData } from "@/components/Forms";
+import { Icon } from "@/components/Icons";
+import { Avatar } from "@/components/ui";
+import { brl } from "@/lib/money";
+import { monthLabel, monthShortLabel } from "@/lib/month";
+import type { cardSummary } from "@/lib/finance";
+
+type Card = ReturnType<typeof cardSummary> & {
+  raw: CardData;
+  paid: boolean;
+  items: { purchase: PurchaseData; amount: number; index: number; total: number }[];
+};
+
+export function CardsView({
+  month,
+  cards,
+  archived,
+  initialCard,
+}: {
+  month: number;
+  cards: Card[];
+  archived: CardData[];
+  initialCard?: string;
+}) {
+  const { openForm, person, viewerId, mutate } = useApp();
+  const [sel, setSel] = useState(initialCard && cards.some((c) => c.id === initialCard) ? initialCard : cards[0]?.id);
+  const cur = cards.find((c) => c.id === sel) ?? cards[0];
+  const owner = cur ? person(cur.raw.ownerId) : undefined;
+  const sharedTotal = cur?.items.filter((i) => i.purchase.shared).reduce((s, i) => s + i.amount, 0) ?? 0;
+
+  return (
+    <>
+      <section className="panel page-head">
+        <div>
+          <h1>Cartões</h1>
+          <p>Faturas de {monthLabel(month).toLowerCase()}, compras parceladas e assinaturas.</p>
+        </div>
+        <div className="actions">
+          <button className="btn" onClick={() => openForm({ type: "card" })}>
+            <Icon name="plus" /> Novo cartão
+          </button>
+          <button className="btn primary" onClick={() => openForm({ type: "purchase", initial: cur ? { cardId: cur.id } : undefined })}>
+            <Icon name="plus" /> Nova compra
+          </button>
+        </div>
+      </section>
+
+      {cards.length === 0 ? (
+        <section className="panel">
+          <div className="empty" style={{ padding: 48 }}>
+            Nenhum cartão cadastrado ainda.
+            <button className="btn primary" onClick={() => openForm({ type: "card" })}>
+              Cadastrar cartão
+            </button>
+          </div>
+        </section>
+      ) : (
+        <>
+          <section className="panel" style={{ padding: 20 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 16 }}>
+              {cards.map((c) => (
+                <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <CreditCard c={c} selected={c.id === cur?.id} onClick={() => setSel(c.id)} />
+                  <div className="label" style={{ display: "flex", justifyContent: "space-between" }}>
+                    <span>{person(c.raw.ownerId)?.userId === viewerId ? "Seu cartão" : `De ${person(c.raw.ownerId)?.name}`}</span>
+                    <b style={{ color: "var(--text)" }}>{brl(c.invoice)}</b>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {cur && (
+            <div className="grid-3">
+              <div className="panel stat">
+                <div className="label">Fatura {monthShortLabel(month)}</div>
+                <div className="v">{brl(cur.invoice)}</div>
+                <div style={{ marginTop: 8 }}>
+                  <span className={`pill ${cur.status === "Paga" ? "green" : cur.status === "Aberta" ? "blue" : "amber"}`}>{cur.status}</span>{" "}
+                  <span className="label">vence {cur.due}</span>
+                </div>
+              </div>
+              <div className="panel stat">
+                <div className="label">Limite livre</div>
+                <div className="v">{brl(cur.freeLimit)}</div>
+                <div className="progress" style={{ marginTop: 10 }}>
+                  <div style={{ width: `${cur.raw.limit > 0 ? Math.max(0, Math.min(100, (cur.freeLimit / cur.raw.limit) * 100)) : 0}%` }} />
+                </div>
+              </div>
+              <div className="panel stat">
+                <div className="label">Compras compartilhadas</div>
+                <div className="v">{brl(sharedTotal)}</div>
+                <div className="label" style={{ marginTop: 8 }}>
+                  entram na divisão da casa
+                </div>
+              </div>
+            </div>
+          )}
+
+          {cur && (
+            <section className="panel" style={{ padding: 16 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "4px 6px 12px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  {owner && <Avatar name={owner.name} color={owner.color} />}
+                  <b>
+                    {cur.bank} {cur.name}
+                  </b>
+                  <span className="label">fecha dia {cur.raw.closingDay} · vence dia {cur.raw.dueDay}</span>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="btn" onClick={() => openForm({ type: "card", initial: cur.raw })}>
+                    <Icon name="pencil" /> Editar cartão
+                  </button>
+                  <button
+                    className={`btn ${cur.paid ? "" : "primary"}`}
+                    disabled={cur.invoice === 0 && !cur.paid}
+                    onClick={() =>
+                      mutate("POST", "/api/payments", { kind: "INVOICE", refId: cur.id, month, paid: !cur.paid }, cur.paid ? "Fatura reaberta" : "Fatura marcada como paga")
+                    }
+                  >
+                    <Icon name="check" /> {cur.paid ? "Fatura paga" : "Marcar fatura paga"}
+                  </button>
+                </div>
+              </div>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Compra</th>
+                      <th>Parcela</th>
+                      <th>Tipo</th>
+                      <th className="num">Valor no mês</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cur.items.length === 0 && (
+                      <tr>
+                        <td colSpan={5}>
+                          <div className="empty">Nenhuma compra nesta fatura.</div>
+                        </td>
+                      </tr>
+                    )}
+                    {cur.items.map((i) => (
+                      <tr key={i.purchase.id}>
+                        <td style={{ fontWeight: 600 }}>{i.purchase.description}</td>
+                        <td className="muted">
+                          {i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}
+                        </td>
+                        <td>{i.purchase.shared ? <span className="pill blue">Compartilhada</span> : <span className="pill gray">Pessoal</span>}</td>
+                        <td className="num money">{brl(i.amount)}</td>
+                        <td>
+                          <div className="row-actions">
+                            <button className="icon-btn" aria-label="Editar compra" onClick={() => openForm({ type: "purchase", initial: i.purchase })}>
+                              <Icon name="pencil" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {archived.length > 0 && (
+        <section className="panel" style={{ padding: 20 }}>
+          <div className="card-title" style={{ marginBottom: 8 }}>
+            Cartões arquivados
+          </div>
+          {archived.map((c) => (
+            <div className="row" key={c.id}>
+              <span className="dot" style={{ background: c.color }} />
+              <span className="t">
+                {c.bank} {c.name}
+              </span>
+              <button className="btn sm" onClick={() => openForm({ type: "card", initial: c })}>
+                Editar
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,596 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import type { Dashboard as D } from "@/lib/finance";
+import { MONTHS, monthKey, monthShortLabel } from "@/lib/month";
+import { brl, pct } from "@/lib/money";
+import { useApp } from "../AppProvider";
+import { Icon } from "../Icons";
+import { Amount, Avatar, CheckCircle } from "../ui";
+import { CalendarArt, CardArt, HelmetArt, HouseArt, ScalesArt, WalletArt } from "../Illustrations";
+
+export function Dashboard({ d }: { d: D }) {
+  const empty = d.saldo.salary === 0 && d.contas.items.length === 0 && d.divisao.total === 0;
+  return (
+    <>
+      {empty && <Onboarding />}
+      <div className="dash">
+        <Saldo d={d} />
+        <ContasAPagar d={d} />
+        <Divisao d={d} />
+        <Cartoes d={d} />
+        <Moradia d={d} />
+        {d.highlights.length > 0 && (
+          <div className="span-3 highlights">
+            {d.highlights.map((h) => (
+              <Highlight key={h.id} h={h} />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Onboarding() {
+  const { openForm } = useApp();
+  return (
+    <section className="panel onboard">
+      <div>
+        <h3>Bem-vindo ao Nosso Caixa 👋</h3>
+        <p>Cadastre sua renda, as contas do mês e seus cartões para ver o saldo previsto.</p>
+      </div>
+      <div className="actions">
+        <button className="btn" onClick={() => openForm({ type: "income" })}>
+          Adicionar renda
+        </button>
+        <button className="btn" onClick={() => openForm({ type: "card" })}>
+          Adicionar cartão
+        </button>
+        <button className="btn primary" onClick={() => openForm({ type: "bill" })}>
+          Adicionar conta
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Saldo previsto
+
+function Saldo({ d }: { d: D }) {
+  const { people } = useApp();
+  const s = d.saldo;
+  const spent = s.casa + s.pessoais + s.dia;
+  const base = Math.max(s.salary, spent, 1);
+  const segs = [
+    { v: s.casa, c: "var(--navy)" },
+    { v: s.pessoais, c: "var(--blue)" },
+    { v: s.dia, c: "var(--border-2)" },
+    { v: Math.max(0, s.sobra), c: "var(--green)" },
+  ];
+  const neg = s.sobra < 0;
+  const p = (n: number) => pct(Math.round(n));
+  return (
+    <section className="panel card span-2">
+      <div className="card-title">Saldo previsto</div>
+      <div className="illus" style={{ top: 4, right: 30 }}>
+        <WalletArt size={124} />
+      </div>
+      <div className="saldo-head">
+        <Amount cents={s.sobra} size="xl" />
+        <div className="divider" />
+        <div>
+          <div className={`trend ${neg ? "neg" : ""}`}>
+            <Icon name={neg ? "trendDown" : "trend"} />
+            {s.salary === 0
+              ? "Cadastre sua renda"
+              : neg
+                ? `${brl(-s.sobra)} acima do salário`
+                : `${p(s.pct.sobra)} do salário livre`}
+          </div>
+          <div className="label" style={{ marginTop: 3 }}>
+            valor estimado após pagar todas as contas
+          </div>
+        </div>
+      </div>
+      <div className="seg-bar" style={{ background: spent === 0 && s.salary === 0 ? "var(--panel-3)" : undefined, borderRadius: 4 }}>
+        {segs.map((g, i) =>
+          g.v > 0 ? <div key={i} style={{ flex: `${g.v / base} 1 0`, background: g.c }} /> : null,
+        )}
+      </div>
+      <div className="legend">
+        <div>
+          <div className="label">Salário</div>
+          <div className="val">
+            {brl(s.salary)}
+            <Link href="/renda" aria-label="Editar renda">
+              <Icon name="pencil" />
+            </Link>
+          </div>
+        </div>
+        <div>
+          <div className="label">
+            <span className="dot" style={{ background: "var(--navy)" }} />
+            {people.length === 2 ? "Sua metade da casa" : "Sua parte da casa"}
+          </div>
+          <div className="val">
+            − {brl(s.casa)} <small>· {p(s.pct.casa)}</small>
+          </div>
+        </div>
+        <div>
+          <div className="label">
+            <span className="dot" style={{ background: "var(--blue)" }} />
+            Contas pessoais
+          </div>
+          <div className="val">
+            − {brl(s.pessoais)} <small>· {p(s.pct.pessoais)}</small>
+          </div>
+        </div>
+        <div>
+          <div className="label">
+            <span className="dot" style={{ background: "var(--border-2)" }} />
+            Dia a dia
+          </div>
+          <div className="val">
+            − {brl(s.dia)} <small>· {p(s.pct.dia)}</small>
+          </div>
+        </div>
+        <div>
+          <div className="label" style={{ color: "var(--text)", fontWeight: 600 }}>
+            <span className="dot" style={{ background: "var(--green)" }} />= Sobra
+          </div>
+          <div className="val" style={{ color: neg ? "var(--red)" : "var(--green)" }}>
+            {brl(s.sobra)} <small>· {p(s.pct.sobra)}</small>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Contas a pagar
+
+function ContasAPagar({ d }: { d: D }) {
+  const { mutate } = useApp();
+  const c = d.contas;
+  const [filter, setFilter] = useState<number | null>(null);
+  const days = [...new Set(c.items.map((i) => i.dueDay))].sort((a, b) => a - b);
+  const list = filter == null ? c.items : c.items.filter((i) => i.dueDay === filter);
+  const highlighted = filter ?? c.nextDueDay;
+  const when =
+    c.daysUntil == null
+      ? c.items.length
+        ? "tudo pago ✓"
+        : "nenhuma conta"
+      : c.daysUntil === 0
+        ? "vence hoje"
+        : c.daysUntil < 0
+          ? `atrasada há ${-c.daysUntil} dia${c.daysUntil === -1 ? "" : "s"}`
+          : `em ${c.daysUntil} dia${c.daysUntil === 1 ? "" : "s"}`;
+
+  return (
+    <section className="panel card">
+      <div className="card-title">
+        Contas a pagar
+        {c.nextDueDay != null && <span className="sub">• dia {String(c.nextDueDay).padStart(2, "0")}</span>}
+      </div>
+      <div className="illus" style={{ top: 10 }}>
+        <CalendarArt size={84} />
+      </div>
+      <div style={{ marginTop: 14 }}>
+        <Amount cents={c.total} size="md" />
+      </div>
+      <div className="label" style={{ marginTop: 6 }}>
+        {when} · <b style={{ color: "var(--text-2)" }}>{c.paidCount} de {c.items.length} pagas</b>
+      </div>
+      {days.length > 0 && (
+        <div className="chips">
+          {days.map((day) => {
+            const its = c.items.filter((i) => i.dueDay === day);
+            const allPaid = its.every((i) => i.paid);
+            return (
+              <button
+                key={day}
+                className={`chip ${highlighted === day ? "on" : ""} ${allPaid ? "done" : ""}`}
+                onClick={() => setFilter((f) => (f === day ? null : day))}
+                aria-pressed={filter === day}
+              >
+                {String(day).padStart(2, "0")}
+                <span className="dots">
+                  {its.slice(0, 5).map((i) => (
+                    <i key={i.key} />
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className="bill-list">
+        {list.length === 0 && <div className="empty">Nenhuma conta neste mês.</div>}
+        {list.map((i) => (
+          <div key={i.key} className={`bill-row ${i.paid ? "paid" : ""}`}>
+            <CheckCircle
+              on={i.paid}
+              label={i.paid ? `Desmarcar ${i.title}` : `Marcar ${i.title} como paga`}
+              onClick={() => mutate("POST", "/api/payments", { kind: i.kind, refId: i.refId, month: d.month, paid: !i.paid })}
+            />
+            <span className="t">
+              {i.title}
+              {filter == null && <span className="d"> · dia {String(i.dueDay).padStart(2, "0")}</span>}
+            </span>
+            <span className="money">
+              {i.estimated ? "≈ " : ""}
+              {brl(i.amount)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Divisão da casa
+
+function Divisao({ d }: { d: D }) {
+  const { people, viewerId, person, mutate } = useApp();
+  const v = d.divisao;
+  const ordered = [...v.perMember].sort((a, b) => (a.userId === viewerId ? -1 : b.userId === viewerId ? 1 : 0));
+  const alone = people.length < 2;
+  const tr = [...v.transfers].sort((a, b) => Number(b.fromId === viewerId || b.toId === viewerId) - Number(a.fromId === viewerId || a.toId === viewerId));
+  const first = tr[0];
+  const first2 = (id: string) => person(id)?.name.split(" ")[0] ?? "Alguém";
+
+  function transferText(t: (typeof tr)[number]) {
+    if (t.toId === viewerId) return <>{first2(t.fromId)} te devolve <b>{brl(t.amount)}</b> no Pix</>;
+    if (t.fromId === viewerId) return <>Você devolve <b>{brl(t.amount)}</b> para {first2(t.toId)} no Pix</>;
+    return <>{first2(t.fromId)} devolve <b>{brl(t.amount)}</b> para {first2(t.toId)}</>;
+  }
+
+  return (
+    <section className="panel card" style={{ display: "flex", flexDirection: "column" }}>
+      <div className="card-title">Divisão da casa</div>
+      <div className="illus" style={{ top: 18, right: 26 }}>
+        <ScalesArt size={88} />
+      </div>
+      <div className="label" style={{ marginTop: 26 }}>
+        Total das contas
+      </div>
+      <div style={{ marginTop: 2 }}>
+        <Amount cents={v.total} size="md" />
+      </div>
+
+      {alone ? (
+        <div className="empty" style={{ flex: 1 }}>
+          Convide alguém para dividir as contas da casa.
+          <Link className="btn primary" href="/casa#convidar">
+            Convidar pessoa
+          </Link>
+        </div>
+      ) : (
+        <>
+          <div className="split-legend">
+            {ordered.map((m, i) => {
+              const p = person(m.userId);
+              const right = ordered.length === 2 && i === 1;
+              return (
+                <div key={m.userId} style={{ textAlign: right ? "right" : "left" }}>
+                  <div className="label" style={{ justifyContent: right ? "flex-end" : undefined }}>
+                    {!right && <span className="dot" style={{ background: p?.color }} />}
+                    {m.userId === viewerId ? "Você paga" : `${p?.name.split(" ")[0]} paga`}
+                    {right && <span className="dot" style={{ background: p?.color }} />}
+                  </div>
+                  <span className="money">{brl(m.paid)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="split-wrap">
+            <div className="split-bar">
+              {ordered.map((m) => (
+                <div key={m.userId} style={{ width: `${m.paidPct}%`, background: person(m.userId)?.color }}>
+                  {m.paidPct >= 12 ? pct(m.paidPct, 1) : ""}
+                </div>
+              ))}
+            </div>
+            {ordered.length === 2 && v.total > 0 && (
+              <div className="split-marker" style={{ left: `calc(${ordered[0].paidPct}% - 1px)` }} />
+            )}
+          </div>
+        </>
+      )}
+
+      <div className="list-title">Quem paga cada conta</div>
+      <div style={{ flex: 1 }}>
+        {v.items.length === 0 && <div className="empty">Nenhuma conta da casa neste mês.</div>}
+        {v.items.map((i) => (
+          <div className="row" key={i.key}>
+            <span className="dot" style={{ background: person(i.payerId)?.color }} title={person(i.payerId)?.name} />
+            <span className="t">{i.title}</span>
+            <span className="money">{brl(i.amount)}</span>
+          </div>
+        ))}
+      </div>
+
+      {first && (
+        <div className="card-foot">
+          <Avatar name={person(first.fromId)?.name ?? "?"} color={person(first.fromId)?.color ?? "#999"} />
+          <span className="arrow">→</span>
+          <Avatar name={person(first.toId)?.name ?? "?"} color={person(first.toId)?.color ?? "#999"} />
+          <span className="t" style={{ textDecoration: first.done ? "line-through" : undefined, color: first.done ? "var(--faint)" : undefined }}>
+            {transferText(first)}
+            {tr.length > 1 && <span className="faint"> · +{tr.length - 1}</span>}
+          </span>
+          <button
+            className="btn"
+            onClick={() =>
+              mutate(
+                "POST",
+                "/api/settlements",
+                { month: d.month, fromId: first.fromId, toId: first.toId, amount: first.amount, done: !first.done },
+                first.done ? "Acerto desfeito" : "Acerto marcado como feito",
+              )
+            }
+          >
+            {first.done ? (
+              <>
+                <Icon name="check" /> Feito
+              </>
+            ) : (
+              "Marcar feito"
+            )}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Cartões
+
+function Cartoes({ d }: { d: D }) {
+  const { openForm } = useApp();
+  const [idx, setIdx] = useState(0);
+  const cards = d.cartoes;
+  const i = Math.min(idx, Math.max(0, cards.length - 1));
+  const cur = cards[i];
+
+  return (
+    <section className="panel card">
+      <div className="card-title">Cartões</div>
+      <div className="illus" style={{ top: 22, right: 30 }}>
+        <CardArt size={90} />
+      </div>
+      <div className="label" style={{ marginTop: 26 }}>
+        Fatura de {MONTHS[d.month % 12].toLowerCase()}
+      </div>
+      <div style={{ marginTop: 2 }}>
+        <Amount cents={cur?.invoice ?? 0} size="md" />
+      </div>
+
+      {cards.length === 0 ? (
+        <div className="empty" style={{ paddingTop: 40 }}>
+          Nenhum cartão cadastrado.
+          <button className="btn primary" onClick={() => openForm({ type: "card" })}>
+            Adicionar cartão
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="card-actions">
+            <Link className="btn" href={`/cartoes?card=${cur.id}&m=${monthKey(d.month)}`}>
+              Ver fatura
+            </Link>
+            <div className="arrows">
+              <button className="round-btn" disabled={i === 0} onClick={() => setIdx(i - 1)} aria-label="Cartão anterior">
+                <Icon name="left" />
+              </button>
+              <button className="round-btn" disabled={i >= cards.length - 1} onClick={() => setIdx(i + 1)} aria-label="Próximo cartão">
+                <Icon name="right" />
+              </button>
+            </div>
+          </div>
+          <div className="carousel">
+            <div className="carousel-track" style={{ transform: `translateX(calc(${-i} * (78% + 10px)))` }}>
+              {cards.map((c, k) => (
+                <CreditCard key={c.id} c={c} onClick={() => setIdx(k)} />
+              ))}
+            </div>
+          </div>
+          <div className="section-label">Próximas faturas</div>
+          <Invoices upcoming={cur.upcoming} status={cur.status} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function Chip() {
+  return (
+    <svg className="ccard-chip" viewBox="0 0 34 25" aria-hidden="true">
+      <rect x=".5" y=".5" width="33" height="24" rx="4" fill="#e9e9ea" stroke="#bdbdbf" />
+      <path d="M11 .5v24M23 .5v24M.5 9h10.5M23 9h10.5M.5 16h10.5M23 16h10.5M11 12.5h12" stroke="#a9a9ab" fill="none" />
+    </svg>
+  );
+}
+
+export function CreditCard({ c, onClick, selected }: { c: D["cartoes"][number]; onClick: () => void; selected?: boolean }) {
+  return (
+    <button className="ccard" style={{ background: c.color, outline: selected ? "3px solid var(--blue)" : undefined, outlineOffset: 2 }} onClick={onClick} aria-label={`Cartão ${c.bank} ${c.name}`}>
+      <div className="ccard-top">
+        <span className="ccard-bank">
+          <Icon name="flame" width={13} height={13} />
+          {c.bank}
+        </span>
+        <span className="ccard-status">{c.status}</span>
+      </div>
+      <div className="ccard-mid">
+        <Chip />
+        <span className="ccard-name">{c.name}</span>
+        <Icon name="wifi" width={18} height={18} style={{ transform: "rotate(90deg)", opacity: 0.85 }} />
+      </div>
+      <div className="ccard-bottom">
+        <div>
+          <small>Vence</small>
+          <b>{c.due}</b>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <small>Limite livre</small>
+          <b>{brl(c.freeLimit)}</b>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function Invoices({ upcoming, status }: { upcoming: { month: number; total: number }[]; status: string }) {
+  const vals = upcoming.map((u) => u.total);
+  const max = Math.max(...vals);
+  const min = Math.min(...vals);
+  const y = (v: number) => (max === min ? 95 : 112 - ((v - min) / (max - min)) * 42); // em px, altura 170
+  const xs = [1 / 6, 3 / 6, 5 / 6];
+  const pts = upcoming.map((u, k) => ({ x: xs[k] * 300, y: y(u.total) }));
+  const line = `M0 ${pts[0].y} ${pts.map((p) => `L${p.x} ${p.y}`).join(" ")} L300 ${pts[2].y}`;
+  const slope = (pts[1].y - pts[0].y) / (pts[1].x - pts[0].x);
+  const edgeY = pts[0].y + slope * (98 - pts[0].x);
+  const area = `M0 ${pts[0].y} L${pts[0].x} ${pts[0].y} L98 ${edgeY} L98 170 L0 170 Z`;
+  return (
+    <div className="invoices">
+      {upcoming.map((u, k) => (
+        <div key={u.month} className={`invoice-box ${k === 0 ? "on" : ""}`}>
+          <div className="invoice-head">
+            <span className="m">{k === 0 ? monthShortLabel(u.month).split(" ")[0] : monthShortLabel(u.month)}</span>
+            {k === 0 && <span className={`pill ${status === "Paga" ? "green" : "blue"}`}>{status}</span>}
+          </div>
+          <span className="v">{brl(u.total)}</span>
+        </div>
+      ))}
+      <svg className="chart" viewBox="0 0 300 170" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="inv-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--blue)" stopOpacity=".28" />
+            <stop offset="1" stopColor="var(--blue)" stopOpacity=".04" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill="url(#inv-fill)" />
+        <path d={line} fill="none" stroke="var(--muted)" strokeWidth="1.2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {pts.map((p, k) => (
+        <span
+          key={k}
+          style={{
+            position: "absolute",
+            left: `calc(${(p.x / 300) * 100}% - 5px)`,
+            top: p.y - 5,
+            width: 10,
+            height: 10,
+            borderRadius: "50%",
+            border: `2px solid ${k === 0 ? "var(--blue)" : "var(--muted)"}`,
+            background: "var(--panel)",
+            zIndex: 2,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Moradia
+
+function Moradia({ d }: { d: D }) {
+  const { people } = useApp();
+  const [mode, setMode] = useState<"mine" | "group">("mine");
+  const m = d.moradia;
+  const cur = mode === "mine" ? m.mine : m.group;
+  const p = cur.salary > 0 ? (cur.amount / cur.salary) * 100 : 0;
+  const scale = m.housingTarget * 2;
+  const over = p > m.housingTarget;
+  const groupLabel = people.length === 2 ? "Salário do casal" : "Salário do grupo";
+
+  return (
+    <section className="panel card">
+      <div className="card-title">Moradia</div>
+      <div className="illus" style={{ top: 30, right: 22 }}>
+        <HouseArt size={92} />
+      </div>
+      <div className="label" style={{ marginTop: 18 }}>
+        {mode === "mine" ? "Quanto você gasta pra morar" : people.length === 2 ? "Quanto o casal gasta pra morar" : "Quanto o grupo gasta pra morar"}
+      </div>
+      <div style={{ marginTop: 2 }}>
+        <Amount cents={cur.amount} size="md" />
+      </div>
+      <div className={`check-line ${over ? "over" : ""}`}>
+        <Icon name={over ? "x" : "check"} strokeWidth={2.4} />
+        <b>{cur.salary > 0 ? `${pct(Math.round(p))} do salário` : "sem renda cadastrada"}</b>
+        <span className="muted">referência: até {m.housingTarget}%</span>
+      </div>
+      {people.length > 1 && (
+        <div className="seg-toggle">
+          <button className={mode === "mine" ? "on" : ""} onClick={() => setMode("mine")}>
+            Só meu salário
+          </button>
+          <button className={mode === "group" ? "on" : ""} onClick={() => setMode("group")}>
+            {groupLabel}
+          </button>
+        </div>
+      )}
+      <div className="gauge">
+        <div className="gauge-track">
+          <div className={`gauge-fill ${over ? "over" : ""}`} style={{ width: `${Math.min(100, (p / scale) * 100)}%` }} />
+        </div>
+        <div className="gauge-marker" style={{ left: "calc(50% - 1px)" }}>
+          <span>{m.housingTarget}%</span>
+        </div>
+      </div>
+      <div className="gauge-scale">
+        <span>0%</span>
+        <span>{scale}% do salário</span>
+      </div>
+      <div className="list-title">O que entra na conta</div>
+      {m.items.length === 0 ? (
+        <div className="empty">Marque contas como “moradia” para ver aqui.</div>
+      ) : (
+        <div className="tiles">
+          {m.items.map((it, k) => (
+            <div className="tile" key={k}>
+              <span className="tile-ic">
+                <Icon name={it.icon} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <span className="label">{it.title}</span>
+                <span className="money">
+                  {it.estimated ? "≈ " : ""}
+                  {brl(it.amount)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Destaque (estimados)
+
+function Highlight({ h }: { h: D["highlights"][number] }) {
+  return (
+    <section className="panel hl">
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="card-title">{h.title}</div>
+        <div className="amount-row">
+          <Amount cents={h.amount} size="md" approx />
+          <span className="pill amber">estimado</span>
+          {h.shared && <span className="label">sua parte ≈ {brl(h.myShare)}</span>}
+        </div>
+        {h.note && (
+          <div className="label" style={{ marginTop: 6 }}>
+            {h.note}
+          </div>
+        )}
+      </div>
+      {h.icon === "tool" ? <HelmetArt size={86} /> : h.icon === "home" || h.icon === "key" ? <HouseArt size={80} /> : <CalendarArt size={76} />}
+    </section>
+  );
+}
