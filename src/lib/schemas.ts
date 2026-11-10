@@ -5,6 +5,9 @@ const month = z.number().int().min(2000 * 12).max(2200 * 12);
 const day = z.number().int().min(1, "Dia inválido").max(31, "Dia inválido");
 const text = (max = 120) => z.string().trim().min(1, "Preencha o campo").max(max);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida");
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
+/** "AAAA-MM-DD" -> meio-dia UTC (a data não muda em nenhum fuso do Brasil) */
+export const dayToDate = (d: string) => new Date(`${d}T12:00:00.000Z`);
 
 export const registerSchema = z.object({
   name: text(80),
@@ -59,6 +62,24 @@ export const purchaseSchema = z.object({
   recurring: z.boolean().default(false),
   endMonth: month.nullable().optional(),
   shared: z.boolean().default(false),
+  purchasedAt: isoDay.transform(dayToDate).optional(),
+});
+
+export const importRowSchema = z.object({
+  description: text(),
+  /** valor desta parcela (ou da compra à vista) */
+  amount: cents.refine((v) => v > 0, "Informe o valor"),
+  date: isoDay,
+  installment: z.number().int().min(1).max(72).default(1),
+  installments: z.number().int().min(1).max(72).default(1),
+});
+export const importSchema = z.object({
+  cardId: z.string().min(1, "Escolha o cartão"),
+  invoiceMonth: month,
+  shared: z.boolean().default(false),
+  /** false = só confere duplicados; true = grava */
+  commit: z.boolean(),
+  rows: z.array(importRowSchema).min(1, "Nenhum gasto selecionado").max(1000, "Arquivo grande demais (máx. 1000 lançamentos)"),
 });
 
 export const CATEGORIES = ["MORADIA", "CASA", "PESSOAL", "RESERVA", "FAMILIA", "SAUDE", "EDUCACAO", "TRANSPORTE", "OUTROS"] as const;

@@ -16,6 +16,8 @@ export interface CardLite {
   id: string;
   label: string;
   ownerId: string;
+  closingDay: number;
+  dueDay: number;
 }
 
 interface Ctx {

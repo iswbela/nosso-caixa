@@ -5,6 +5,7 @@ import { useApp } from "@/components/AppProvider";
 import { CreditCard } from "@/components/dashboard/Dashboard";
 import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
+import { ImportStatement } from "@/components/ImportStatement";
 import { Avatar } from "@/components/ui";
 import { brl } from "@/lib/money";
 import { monthLabel, monthShortLabel } from "@/lib/month";
@@ -28,6 +29,7 @@ export function CardsView({
   initialCard?: string;
 }) {
   const { openForm, person, viewerId, mutate } = useApp();
+  const [importing, setImporting] = useState(false);
   const [sel, setSel] = useState(initialCard && cards.some((c) => c.id === initialCard) ? initialCard : cards[0]?.id);
   const cur = cards.find((c) => c.id === sel) ?? cards[0];
   const owner = cur ? person(cur.raw.ownerId) : undefined;
@@ -41,6 +43,11 @@ export function CardsView({
           <p>Faturas de {monthLabel(month).toLowerCase()}, compras parceladas e assinaturas.</p>
         </div>
         <div className="actions">
+          {cards.length > 0 && (
+            <button className="btn" onClick={() => setImporting(true)}>
+              <Icon name="upload" /> Importar fatura
+            </button>
+          )}
           <button className="btn" onClick={() => openForm({ type: "card" })}>
             <Icon name="plus" /> Novo cartão
           </button>
@@ -170,6 +177,8 @@ export function CardsView({
           )}
         </>
       )}
+
+      {importing && <ImportStatement onClose={() => setImporting(false)} initialCard={cur?.id} />}
 
       {archived.length > 0 && (
         <section className="panel" style={{ padding: 20 }}>

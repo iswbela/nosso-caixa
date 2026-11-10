@@ -10,6 +10,7 @@ import { useApp } from "./AppProvider";
 
 const MENU = [
   { href: "/", label: "Visão geral", icon: "grid" },
+  { href: "/lancar", label: "Lançar gastos", icon: "chat" },
   { href: "/fluxo", label: "Fluxo de caixa", icon: "flow" },
   { href: "/cartoes", label: "Cartões", icon: "card" },
   { href: "/casa", label: "Nossa casa", icon: "building" },
@@ -93,7 +94,8 @@ export function Sidebar({
   };
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const TABS = MENU.slice(0, 4).map((i) => (i.href === "/fluxo" ? { ...i, label: "Fluxo" } : i.href === "/casa" ? { ...i, label: "Casa" } : i));
+  const SHORT: Record<string, string> = { "/lancar": "Lançar", "/fluxo": "Fluxo", "/casa": "Casa" };
+  const TABS = MENU.slice(0, 4).map((i) => ({ ...i, label: SHORT[i.href] ?? i.label }));
   const moreActive = !TABS.some((t) => isActive(t.href));
 
   return (
@@ -206,7 +208,7 @@ export function Sidebar({
             </div>
           </div>
           <nav className="nav" onClick={() => setMore(false)}>
-            {[MENU[4], ...SETTINGS].map((i) => (
+            {[...MENU.slice(4), ...SETTINGS].map((i) => (
               <Link key={i.href} href={i.href + q} className={isActive(i.href) ? "active" : ""}>
                 <Icon name={i.icon} />
                 {i.label}

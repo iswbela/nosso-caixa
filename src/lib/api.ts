@@ -1,6 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
-import { ZodError, type ZodSchema } from "zod";
+import { ZodError, type ZodTypeAny, type output } from "zod";
 import { getContext } from "./auth";
 
 export class HttpError extends Error {
@@ -27,7 +27,7 @@ export function handler<A extends unknown[]>(fn: (...args: A) => Promise<Respons
   };
 }
 
-export async function body<T>(req: Request, schema: ZodSchema<T>): Promise<T> {
+export async function body<S extends ZodTypeAny>(req: Request, schema: S): Promise<output<S>> {
   let raw: unknown;
   try {
     raw = await req.json();

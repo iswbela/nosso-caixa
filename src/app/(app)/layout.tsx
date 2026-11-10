@@ -21,6 +21,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     return {
       id: c.id,
       ownerId: c.ownerId,
+      closingDay: c.closingDay,
+      dueDay: c.dueDay,
       label: `${c.bank} ${c.name}`.trim() + (owner && owner.userId !== ctx.user.id ? ` · ${owner.name}` : ""),
     };
   });

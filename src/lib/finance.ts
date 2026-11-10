@@ -1,5 +1,5 @@
 // Regras de negócio puras (sem banco). Todos os valores em centavos.
-import { dateInMonth, isActive } from "./month.ts";
+import { dateInMonth, daysInMonth, isActive, toMonth } from "./month.ts";
 
 export type SplitModeT = "INCOME" | "EQUAL" | "CUSTOM";
 
@@ -166,6 +166,19 @@ function cardStatus(card: CardIn, m: number, paid: boolean, today: Date): "Paga"
   const closingMonth = card.closingDay < card.dueDay ? m : m - 1;
   const closing = dateInMonth(closingMonth, card.closingDay);
   return today < closing ? "Aberta" : "Fechada";
+}
+
+/**
+ * Mês da fatura em que entra uma compra feita em `date` ("AAAA-MM-DD").
+ * Compras a partir do dia do fechamento vão para a fatura seguinte; se o cartão fecha
+ * depois do vencimento (ex.: fecha 27, vence 4), a fatura leva o nome do mês seguinte ao fechamento.
+ */
+export function invoiceMonthFor(card: { closingDay: number; dueDay: number }, date: string): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const pm = toMonth(y, m);
+  const closing = Math.min(card.closingDay, daysInMonth(pm));
+  const closeMonth = d >= closing ? pm + 1 : pm;
+  return card.closingDay < card.dueDay ? closeMonth : closeMonth + 1;
 }
 
 function daysBetween(a: Date, b: Date): number {
