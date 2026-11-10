@@ -64,7 +64,9 @@ O site oficial roda na **Vercel**, com o banco **Neon** (PostgreSQL serverless).
 dois "dorme" como o plano grátis do Render: as funções sobem em milissegundos e o Neon
 acorda em menos de 1 segundo.
 
-Cada push na `main` gera uma nova publicação automaticamente. O build da Vercel roda o
+Cada push na `main` gera uma nova publicação automaticamente. No plano Hobby, a Vercel
+bloqueia commits cujo e-mail de autor não está vinculado à conta do GitHub; por isso este
+repositório usa um `user.email` local (`git config user.email`) igual ao da conta. O build da Vercel roda o
 script `vercel-build`, que aplica as migrações (`prisma migrate deploy`) antes do `next build`.
 
 Configuração (uma vez só):
