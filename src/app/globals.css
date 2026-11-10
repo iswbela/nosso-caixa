@@ -390,18 +390,118 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
   .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash .span-2 { grid-column: 1 / -1; }
 }
+/* Barra de abas e gaveta "Mais" (só no celular) */
+.tabbar, .sheet-bg { display: none; }
+
 @media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
-  .sidebar { position: static; height: auto; }
-  .sidebar .nav { flex-direction: row; flex-wrap: wrap; }
-  .sidebar-bottom { margin-top: 8px; }
-  .dash, .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .legend { grid-template-columns: repeat(2, 1fr); }
-  .amount.xl { font-size: 42px; }
-  .amount.xl .cur { font-size: 34px; }
-  .saldo-head { flex-wrap: wrap; }
+  /* iOS dá zoom em campos com fonte menor que 16px */
+  input, select, textarea, .input { font-size: 16px; }
+
+  .shell { grid-template-columns: 1fr; padding: 10px 10px calc(78px + env(safe-area-inset-bottom)); gap: 10px; }
+  .sidebar { display: none; }
+  .main { gap: 10px; }
+  .dash, .grid-2, .grid-3 { grid-template-columns: 1fr; gap: 10px; }
+  .dash .span-2, .dash .span-3 { grid-column: auto; }
+  .panel { border-radius: 14px; }
+  .card { padding: 18px 16px 16px; }
+  .card-foot { margin: 16px -16px -16px; padding: 12px 16px; flex-wrap: wrap; }
+  .card-foot .t { flex-basis: calc(100% - 70px); }
+  .card-foot .btn { margin-left: auto; }
+
+  /* topo */
+  .topbar { position: sticky; top: 0; z-index: 30; padding: 8px 8px 8px 6px; min-height: 52px; gap: 6px; flex-wrap: nowrap; }
+  .month-nav { gap: 0; min-width: 0; }
+  .month-title { font-size: 18px; padding-left: 4px; white-space: nowrap; }
+  .month-nav .menu { left: 0 !important; }
+  .top-actions { gap: 6px; }
+  .split-btn button:first-child { padding: 0 12px; }
+  .split-btn .label-long { display: none; }
+
+  /* saldo */
+  .saldo-head { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .saldo-head .divider { display: none; }
-  .topbar { flex-wrap: wrap; gap: 10px; }
-  .month-title { font-size: 20px; }
-  .illus { transform: scale(.75); transform-origin: top right; }
+  .amount.xl { font-size: 44px; }
+  .amount.xl .cur { font-size: 30px; }
+  .amount.xl .cents { font-size: 20px; }
+  .amount.lg { font-size: 30px; }
+  .amount.lg .cur { font-size: 22px; }
+  .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+  .legend > div:last-child { grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid var(--border); }
+  .seg-bar { margin-top: 18px; }
+  .illus { transform: scale(.62); transform-origin: top right; top: 8px !important; right: 6px !important; opacity: .95; }
+
+  /* listas e cartões */
+  .bill-row { padding: 13px 0; }
+  .check-circle { width: 22px; height: 22px; }
+  .bill-list { max-height: 300px; }
+  .ccard { width: 86%; }
+  .carousel-track { transform: translateX(calc(var(--i, 0) * -1 * (86% + 10px))) !important; }
+  .invoices { height: 150px; }
+  .tiles { grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+  .highlights { grid-template-columns: 1fr; gap: 10px; }
+  .hl { padding: 16px; }
+
+  /* páginas internas */
+  .page-head { padding: 16px; }
+  .page-head h1 { font-size: 18px; }
+  .page-head .actions { width: 100%; }
+  .page-head .actions .btn { flex: 1; height: 38px; }
+  .stat { padding: 14px 16px; }
+  .table th, .table td { padding: 10px 8px; }
+  .btn { height: 34px; }
+  .btn.sm { height: 30px; }
+  .icon-btn { width: 36px; height: 36px; }
+  .tabs { display: flex; overflow-x: auto; }
+  .tabs button { flex: 1; white-space: nowrap; }
+
+  /* formulários viram gaveta de baixo */
+  .modal-bg { place-items: end stretch; padding: 0; }
+  .modal { max-width: none; border-radius: 18px 18px 0 0; max-height: 92vh; padding-bottom: env(safe-area-inset-bottom); animation: slideup .22s ease; }
+  .modal-foot { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--border); padding: 12px 16px; }
+  .modal-foot .btn { height: 42px; flex: 1; }
+  .modal-foot .btn.danger { flex: 0 0 auto; }
+  .modal-body { padding: 10px 16px 8px; }
+  .modal-head { padding: 16px 16px 4px; }
+  .input { height: 44px; }
+  .menu { max-width: calc(100vw - 20px); }
+  .toast { bottom: calc(86px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); }
+
+  /* login */
+  .auth { place-items: start center; padding: 28px 14px; }
+  .auth-card { padding: 26px 20px 22px; border-radius: 18px; }
+  .auth-card .btn { height: 46px; font-size: 15px; }
+
+  /* barra de abas */
+  .tabbar {
+    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  }
+  .tabbar a, .tabbar button {
+    display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border: 0; background: none;
+    color: var(--muted); font-size: 10.5px; font-weight: 500; border-radius: 10px; -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar svg { width: 22px; height: 22px; }
+  .tabbar .active { color: var(--blue); font-weight: 700; }
+
+  .sheet-bg { display: block; position: fixed; inset: 0; z-index: 90; background: rgba(10, 12, 18, .45); animation: fade .15s; }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); border-radius: 18px 18px 0 0;
+    padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); max-height: 85vh; overflow-y: auto; animation: slideup .22s ease;
+  }
+  .sheet-grip { width: 38px; height: 4px; border-radius: 2px; background: var(--border-2); margin: 4px auto 12px; }
+  .sheet .brand { padding: 4px 6px 14px; }
+  .sheet .nav a, .sheet .nav button { padding: 13px 10px; font-size: 15px; width: 100%; border: 0; background: none; text-align: left; display: flex; align-items: center; gap: 12px; border-radius: 10px; color: var(--text-2); }
+  .sheet .nav a svg, .sheet .nav button svg { width: 19px; height: 19px; color: var(--muted); }
+  .sheet .nav a.active { background: var(--panel-3); color: var(--text); font-weight: 600; }
+  .sheet .theme-row { padding: 12px 10px; font-size: 15px; }
+  .sheet .sep { height: 1px; background: var(--border); margin: 6px 0; }
 }
+
+@media (max-width: 380px) {
+  .amount.xl { font-size: 38px; }
+  .field-row { grid-template-columns: 1fr; }
+  .month-title { font-size: 16px; }
+}
+
+@keyframes slideup { from { transform: translateY(100%); } }

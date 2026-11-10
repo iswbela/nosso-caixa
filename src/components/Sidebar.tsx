@@ -34,6 +34,7 @@ export function Sidebar({
   const router = useRouter();
   const { people, viewerId, toast } = useApp();
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const ref = useRef<HTMLDivElement>(null);
 
@@ -91,7 +92,12 @@ export function Sidebar({
     );
   };
 
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const TABS = MENU.slice(0, 4).map((i) => (i.href === "/fluxo" ? { ...i, label: "Fluxo" } : i.href === "/casa" ? { ...i, label: "Casa" } : i));
+  const moreActive = !TABS.some((t) => isActive(t.href));
+
   return (
+    <>
     <aside className="panel sidebar">
       <div className="brand">
         <div className="avatars">
@@ -172,5 +178,80 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+
+    {/* Celular: barra de abas + gaveta "Mais" */}
+    <nav className="tabbar" aria-label="Navegação">
+      {TABS.map((t) => (
+        <Link key={t.href} href={t.href + q} className={isActive(t.href) ? "active" : ""}>
+          <Icon name={t.icon} />
+          {t.label}
+        </Link>
+      ))}
+      <button className={moreActive || more ? "active" : ""} onClick={() => setMore(true)} aria-expanded={more}>
+        <Icon name="menu" />
+        Mais
+      </button>
+    </nav>
+    {more && (
+      <div className="sheet-bg" onClick={(e) => e.target === e.currentTarget && setMore(false)}>
+        <div className="sheet" role="dialog" aria-modal="true" aria-label="Mais opções">
+          <div className="sheet-grip" />
+          <div className="brand">
+            <Avatar name={user.name} color={me?.color ?? "#2563eb"} size="lg" />
+            <div style={{ minWidth: 0 }}>
+              <div className="brand-name">{user.name}</div>
+              <div className="brand-sub">
+                {group.name} · {subtitle}
+              </div>
+            </div>
+          </div>
+          <nav className="nav" onClick={() => setMore(false)}>
+            {[MENU[4], ...SETTINGS].map((i) => (
+              <Link key={i.href} href={i.href + q} className={isActive(i.href) ? "active" : ""}>
+                <Icon name={i.icon} />
+                {i.label}
+              </Link>
+            ))}
+            <Link href="/casa#convidar">
+              <Icon name="link" /> Convidar pessoa
+            </Link>
+          </nav>
+          <div className="sep" />
+          <div className="theme-row">
+            <span>
+              <Icon name="sun" />
+              Tema
+            </span>
+            <div className="theme-toggle">
+              <button className={theme === "light" ? "on" : ""} onClick={() => applyTheme("light")} aria-label="Tema claro">
+                <Icon name="sun" />
+              </button>
+              <button className={theme === "dark" ? "on" : ""} onClick={() => applyTheme("dark")} aria-label="Tema escuro">
+                <Icon name="moon" />
+              </button>
+            </div>
+          </div>
+          <div className="sep" />
+          <div className="nav-label">Grupos</div>
+          <nav className="nav">
+            {groups.map((g) => (
+              <button key={g.id} onClick={() => { setMore(false); if (g.id !== group.id) switchGroup(g.id); }}>
+                <Icon name="users" />
+                <span style={{ flex: 1 }}>{g.name}</span>
+                {g.id === group.id && <Icon name="check" style={{ color: "var(--blue)" }} />}
+              </button>
+            ))}
+            <button onClick={() => { setMore(false); newGroup(); }}>
+              <Icon name="plus" /> Novo grupo
+            </button>
+            <div className="sep" />
+            <button onClick={logout}>
+              <Icon name="logout" /> Sair
+            </button>
+          </nav>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

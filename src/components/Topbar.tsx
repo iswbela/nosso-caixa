@@ -148,7 +148,9 @@ export function Topbar() {
 
         <div ref={addRef} style={{ position: "relative" }}>
           <div className="split-btn">
-            <button onClick={() => openForm({ type: "bill" })}>+ Adicionar</button>
+            <button onClick={() => openForm({ type: "bill" })} aria-label="Adicionar conta">
+              +<span className="label-long"> Adicionar</span>
+            </button>
             <button onClick={() => setAdd((a) => !a)} aria-label="Mais opções" aria-expanded={add}>
               <Icon name="down" />
             </button>

@@ -392,7 +392,7 @@ function Cartoes({ d }: { d: D }) {
             </div>
           </div>
           <div className="carousel">
-            <div className="carousel-track" style={{ transform: `translateX(calc(${-i} * (78% + 10px)))` }}>
+            <div className="carousel-track" style={{ transform: `translateX(calc(${-i} * (78% + 10px)))`, ["--i" as string]: i } as React.CSSProperties}>
               {cards.map((c, k) => (
                 <CreditCard key={c.id} c={c} onClick={() => setIdx(k)} />
               ))}
