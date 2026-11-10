@@ -56,7 +56,29 @@ npm test
 npm run typecheck
 ```
 
-## Subindo na nuvem
+## Publicação (Vercel + Neon)
+
+O site oficial roda na **Vercel**, com o banco **Neon** (PostgreSQL serverless). Nenhum dos
+dois "dorme" como o plano grátis do Render: as funções sobem em milissegundos e o Neon
+acorda em menos de 1 segundo.
+
+Cada push na `main` gera uma nova publicação automaticamente. O build da Vercel roda o
+script `vercel-build`, que aplica as migrações (`prisma migrate deploy`) antes do `next build`.
+
+Configuração (uma vez só):
+
+1. Na Vercel, **Add New → Project** e importe o repositório `nosso-caixa` do GitHub.
+2. No projeto, aba **Storage → Create Database → Neon** e conecte ao projeto. Isso cria
+   `DATABASE_URL` (com pool) e `DATABASE_URL_UNPOOLED` (direta) nos três ambientes.
+3. Em **Settings → Environment Variables**, crie `AUTH_SECRET` com um valor aleatório de
+   pelo menos 32 caracteres (`openssl rand -base64 48`). `APP_URL` é opcional: sem ela, os
+   links de convite usam o próprio domínio do site.
+4. **Deployments → Redeploy**. O primeiro deploy cria as tabelas.
+
+Para criar os usuários demo no banco da Vercel, rode localmente apontando para o Neon:
+`DATABASE_URL="<url do neon>" npm run db:seed`.
+
+## Subindo em outra nuvem (Docker)
 
 O app é **stateless** (sessão em JWT, nada em disco), então escala horizontalmente atrás
 de um load balancer. A imagem Docker usa o build `standalone` do Next.js e aplica as

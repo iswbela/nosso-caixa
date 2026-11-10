@@ -2,7 +2,8 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  // Na Vercel o build é gerenciado pela plataforma; "standalone" é para a imagem Docker.
+  output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingRoot: path.join(__dirname),
   poweredByHeader: false,
   async headers() {
