@@ -4,6 +4,9 @@ import { cardSummary, invoiceItems, invoiceTotal, offInvoiceItems } from "@/lib/
 import { currentMonth, parseMonthKey } from "@/lib/month";
 import { CardsView } from "./CardsView";
 
+/** Dia da compra (AAAA-MM-DD) no fuso de Brasília: datas da fatura ficam ao meio-dia UTC, as manuais na hora em que foram lançadas. */
+const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+
 export default async function CardsPage({ searchParams }: { searchParams: Promise<{ m?: string; card?: string }> }) {
   const ctx = await requireContext();
   const sp = await searchParams;
@@ -12,6 +15,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
   const today = new Date();
   const row = (i: ReturnType<typeof invoiceItems>[number]) => ({
     purchase: { ...i.purchase, contactId: i.purchase.contactId ?? null, contactPercent: i.purchase.contactPercent ?? 0, offInvoice: i.purchase.offInvoice ?? false, provisional: i.purchase.provisional ?? false },
+    day: dayKey.format(i.purchase.purchasedAt ?? today),
     amount: i.amount,
     index: i.index,
     total: i.total,
