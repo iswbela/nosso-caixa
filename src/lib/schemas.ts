@@ -162,3 +162,11 @@ export const bankLinkSchema = z.object({
   /** a partir de quando trazer as compras */
   syncFrom: isoDay.transform(dayToDate).optional(),
 });
+
+/** Alerta de gasto futuro: só aviso, não entra nas contas. `dueDate` vazio = sem data limite. */
+export const alertSchema = z.object({
+  message: text(200),
+  amount: cents.default(0),
+  dueDate: isoDay.nullable().optional(),
+  resolved: z.boolean().optional(),
+});

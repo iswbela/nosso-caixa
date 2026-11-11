@@ -30,6 +30,9 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Fora da fatura**: um gasto dividido com uma pessoa pode ser só de controle ("Não somar na fatura"),
   para quando o valor já está dentro de outra compra (ex.: fatura importada). Ele conta no que a pessoa
   deve, mas não entra no total da fatura nem no limite do cartão.
+- **Alertas de gastos futuros**: lembretes com mensagem, valor e data limite opcional, que aparecem no
+  sino de avisos até serem marcados como resolvidos. Não entram em nenhuma conta nem no saldo; passada a
+  data limite, o alerta continua no sino como vencido.
 - **Importar fatura** (CSV ou OFX, formato Nubank): prévia com renomear, divisão por gasto e aviso de
   duplicados. Cada importação entra em um cartão e fica no histórico, onde pode ser desfeita e refeita
   sem apagar nada.

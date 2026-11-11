@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { Dashboard as D } from "@/lib/finance";
 import type { Insights } from "@/lib/insights";
@@ -467,6 +467,7 @@ function Cartoes({ d }: { d: D }) {
   const cards = d.cartoes;
   const i = Math.min(idx, Math.max(0, cards.length - 1));
   const cur = cards[i];
+  const swipe = useSwipe(i, cards.length, setIdx);
 
   return (
     <section className="panel card">
@@ -503,8 +504,11 @@ function Cartoes({ d }: { d: D }) {
               </button>
             </div>
           </div>
-          <div className="carousel">
-            <div className="carousel-track" style={{ ["--i" as string]: i } as React.CSSProperties}>
+          <div className="carousel" {...swipe.handlers}>
+            <div
+              className={`carousel-track ${swipe.dragging ? "dragging" : ""}`}
+              style={{ ["--i" as string]: i, ["--drag" as string]: `${swipe.offset}px` } as React.CSSProperties}
+            >
               {cards.map((c, k) => (
                 <CreditCard key={c.id} c={c} selected={k === i} onClick={() => setIdx(k)} />
               ))}
@@ -516,6 +520,70 @@ function Cartoes({ d }: { d: D }) {
       )}
     </section>
   );
+}
+
+/**
+ * Arrastar para os lados troca de cartão (dedo ou mouse). O cartão acompanha o dedo e,
+ * passado um trecho, vai para o próximo/anterior; nas pontas ele resiste. Rolagem vertical continua livre.
+ */
+function useSwipe(i: number, count: number, go: (i: number) => void) {
+  const [offset, setOffset] = useState(0);
+  const g = useRef<{ id: number; x: number; y: number; dx: number; on: boolean } | null>(null);
+  const moved = useRef(false);
+
+  function end(e: PointerEvent<HTMLDivElement>) {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    g.current = null;
+    setOffset(0);
+    if (!s.on) return;
+    const limit = Math.min(60, e.currentTarget.clientWidth * 0.18);
+    if (s.dx <= -limit && i < count - 1) go(i + 1);
+    else if (s.dx >= limit && i > 0) go(i - 1);
+  }
+
+  return {
+    offset,
+    dragging: offset !== 0,
+    handlers: {
+      onPointerDown(e: PointerEvent<HTMLDivElement>) {
+        if (count < 2 || (e.pointerType === "mouse" && e.button !== 0)) return;
+        g.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false };
+        moved.current = false;
+      },
+      onPointerMove(e: PointerEvent<HTMLDivElement>) {
+        const s = g.current;
+        if (!s || s.id !== e.pointerId) return;
+        const dx = e.clientX - s.x;
+        if (!s.on) {
+          if (Math.abs(dx) < 8) return;
+          if (Math.abs(e.clientY - s.y) > Math.abs(dx)) {
+            g.current = null; // gesto vertical: deixa a página rolar
+            return;
+          }
+          s.on = true;
+          moved.current = true;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // sem captura o arraste ainda funciona enquanto o dedo estiver sobre os cartões
+          }
+        }
+        s.dx = dx;
+        const edge = (i === 0 && dx > 0) || (i === count - 1 && dx < 0);
+        setOffset(edge ? dx / 3 : dx);
+      },
+      onPointerUp: end,
+      onPointerCancel: end,
+      // depois de arrastar, o clique que o navegador dispara no cartão não deve selecioná-lo
+      onClickCapture(e: React.MouseEvent) {
+        if (!moved.current) return;
+        moved.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+    },
+  };
 }
 
 function Invoices({ upcoming, status }: { upcoming: { month: number; total: number }[]; status: string }) {

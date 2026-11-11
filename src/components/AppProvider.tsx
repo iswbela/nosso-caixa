@@ -40,6 +40,8 @@ interface Ctx {
   toast: (msg: string) => void;
   /** Chama a API, mostra erro em toast e atualiza os dados da página. */
   mutate: (method: string, url: string, data?: unknown, okMsg?: string) => Promise<boolean>;
+  /** Muda a cada alteração feita pelo app (formulário fechado ou mutate): dados buscados no cliente recarregam. */
+  rev: number;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -71,6 +73,7 @@ export function AppProvider({
   const month = parseMonthKey(params.get("m")) ?? currentMonth();
   const [form, setForm] = useState<FormRequest | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [rev, setRev] = useState(0);
 
   const toast = useCallback((m: string) => {
     setMsg(m);
@@ -93,6 +96,7 @@ export function AppProvider({
       try {
         await api(method, url, data);
         router.refresh();
+        setRev((r) => r + 1);
         if (okMsg) toast(okMsg);
         return true;
       } catch (e) {
@@ -116,14 +120,23 @@ export function AppProvider({
       openForm: setForm,
       toast,
       mutate,
+      rev,
     }),
-    [viewerId, isOwner, people, cards, contacts, month, setMonth, toast, mutate],
+    [viewerId, isOwner, people, cards, contacts, month, setMonth, toast, mutate, rev],
   );
 
   return (
     <AppCtx.Provider value={value}>
       {children}
-      {form && <FormHost req={form} onClose={() => setForm(null)} />}
+      {form && (
+        <FormHost
+          req={form}
+          onClose={() => {
+            setForm(null);
+            setRev((r) => r + 1);
+          }}
+        />
+      )}
       {msg && (
         <div className="toast" role="status">
           {msg}

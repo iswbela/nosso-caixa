@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { MONTHS, MONTHS_SHORT, currentMonth, monthYear, toMonth } from "@/lib/month";
 import { brl } from "@/lib/money";
+import { alertDueLabel } from "@/lib/alerts";
 import { api } from "@/lib/client";
 import { Icon } from "./Icons";
 import { useApp } from "./AppProvider";
@@ -18,6 +19,14 @@ interface Notice {
   month: number;
 }
 
+interface AlertNotice {
+  id: string;
+  message: string;
+  amount: number;
+  dueDate: string | null;
+  days: number | null;
+}
+
 function useOutside(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -30,28 +39,37 @@ function useOutside(open: boolean, close: () => void) {
 }
 
 export function Topbar() {
-  const { month, setMonth, openForm, mutate } = useApp();
+  const { month, setMonth, openForm, mutate, rev } = useApp();
   const pathname = usePathname();
   const [picker, setPicker] = useState(false);
   const [pickYear, setPickYear] = useState(monthYear(month));
   const [add, setAdd] = useState(false);
   const [bell, setBell] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
+  const [alerts, setAlerts] = useState<AlertNotice[]>([]);
   const pickRef = useOutside(picker, () => setPicker(false));
   const addRef = useOutside(add, () => setAdd(false));
   const bellRef = useOutside(bell, () => setBell(false));
 
   useEffect(() => {
-    api<{ items: Notice[] }>("GET", `/api/notifications`)
-      .then((r) => setNotices(r.items))
-      .catch(() => setNotices([]));
-  }, [pathname, month]);
+    api<{ items: Notice[]; alerts: AlertNotice[] }>("GET", `/api/notifications`)
+      .then((r) => {
+        setNotices(r.items);
+        setAlerts(r.alerts ?? []);
+      })
+      .catch(() => {
+        setNotices([]);
+        setAlerts([]);
+      });
+  }, [pathname, month, rev]);
+  const total = notices.length + alerts.length;
 
-  const items: { label: string; type: "bill" | "purchase" | "income" | "card" }[] = [
+  const items: { label: string; type: "bill" | "purchase" | "income" | "card" | "alert" }[] = [
     { label: "Conta", type: "bill" },
     { label: "Compra no cartão", type: "purchase" },
     { label: "Renda", type: "income" },
     { label: "Cartão", type: "card" },
+    { label: "Alerta de gasto", type: "alert" },
   ];
 
   return (
@@ -125,12 +143,56 @@ export function Topbar() {
 
       <div className="top-actions">
         <div ref={bellRef} style={{ position: "relative" }}>
-          <button className="bell" onClick={() => setBell((b) => !b)} aria-label={`${notices.length} avisos`}>
+          <button className="bell" onClick={() => setBell((b) => !b)} aria-label={`${total} avisos`}>
             <Icon name="bell" />
-            {notices.length > 0 && <span className="badge">{notices.length > 99 ? "99+" : notices.length}</span>}
+            {total > 0 && <span className="badge">{total > 99 ? "99+" : total}</span>}
           </button>
           {bell && (
-            <div className="menu down" style={{ width: 300 }}>
+            <div className="menu down bell-menu">
+              <div className="menu-label menu-label-row">
+                Alertas
+                <button
+                  className="menu-label-btn"
+                  onClick={() => {
+                    setBell(false);
+                    openForm({ type: "alert" });
+                  }}
+                >
+                  <Icon name="plus" width={12} height={12} /> Novo
+                </button>
+              </div>
+              {alerts.length === 0 && <div className="empty" style={{ padding: "10px 0 12px" }}>Nenhum alerta pendente.</div>}
+              {alerts.map((a) => (
+                <div key={a.id} className="notice-row">
+                  <button
+                    onClick={() => {
+                      setBell(false);
+                      openForm({ type: "alert", initial: { id: a.id, message: a.message, amount: a.amount, dueDate: a.dueDate, resolved: false } });
+                    }}
+                    title="Editar alerta"
+                  >
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span className="alert-msg">{a.message}</span>
+                      <span className="label" style={{ color: a.days != null && a.days < 0 ? "var(--red)" : undefined }}>
+                        {alertDueLabel(a.days)}
+                      </span>
+                    </span>
+                    {a.amount > 0 && <span className="money">{brl(a.amount)}</span>}
+                  </button>
+                  <button
+                    className="notice-pay"
+                    aria-label={`Marcar ${a.message} como resolvido`}
+                    title="Marcar como resolvido"
+                    onClick={async () => {
+                      const ok = await mutate("PATCH", `/api/alerts/${a.id}`, { resolved: true }, "Alerta resolvido");
+                      if (ok) setAlerts((list) => list.filter((x) => x.id !== a.id));
+                    }}
+                  >
+                    <Icon name="check" width={14} height={14} /> Resolvido
+                  </button>
+                </div>
+              ))}
+              <div className="sep" />
               <div className="menu-label">Contas a vencer</div>
               {notices.length === 0 && <div className="empty">Nenhuma conta vencendo nos próximos dias.</div>}
               {notices.map((n) => (

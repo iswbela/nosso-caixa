@@ -77,6 +77,7 @@ model Group {
   contacts      Contact[]
   imports       StatementImport[]
   connections   BankConnection[]
+  alerts        Alert[]
 }
 
 model Membership {
@@ -296,4 +297,19 @@ model ReserveMovement {
 
   @@unique([billId, month])
   @@index([groupId])
+}
+
+// Lembrete de um gasto futuro: só aviso (mensagem + valor), não entra em nenhuma conta nem saldo.
+model Alert {
+  id          String    @id @default(cuid())
+  groupId     String
+  createdById String
+  message     String
+  amount      Int       @default(0) // centavos
+  dueDate     DateTime? // data limite opcional: depois dela o alerta aparece como vencido
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  group       Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, resolvedAt])
 }

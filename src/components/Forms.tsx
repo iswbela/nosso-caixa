@@ -69,11 +69,22 @@ export interface CardData {
   archived: boolean;
 }
 
+/** Alerta de gasto futuro: só aviso, não entra nas contas. */
+export interface AlertData {
+  id: string;
+  message: string;
+  amount: number;
+  /** "AAAA-MM-DD" ou null (sem data limite) */
+  dueDate: string | null;
+  resolved: boolean;
+}
+
 export type FormRequest =
   | { type: "bill"; initial?: Partial<BillData> }
   | { type: "purchase"; initial?: Partial<PurchaseData> }
   | { type: "income"; initial?: Partial<IncomeData> }
-  | { type: "card"; initial?: Partial<CardData> };
+  | { type: "card"; initial?: Partial<CardData> }
+  | { type: "alert"; initial?: Partial<AlertData> };
 
 export const CATEGORY_LABEL: Record<string, string> = {
   MORADIA: "Moradia",
@@ -665,6 +676,68 @@ function CardForm({ initial, onClose }: { initial?: Partial<CardData>; onClose: 
   );
 }
 
+// ---------------------------------------------------------------- Alerta de gasto futuro
+
+function AlertForm({ initial, onClose }: { initial?: Partial<AlertData>; onClose: () => void }) {
+  const editing = Boolean(initial?.id);
+  const [f, setF] = useState({
+    message: initial?.message ?? "",
+    amount: initial?.amount ?? 0,
+    dueDate: initial?.dueDate ?? "",
+    resolved: initial?.resolved ?? false,
+  });
+  const { busy, error, run } = useSubmit(onClose);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const data = { ...f, dueDate: f.dueDate || null };
+    if (editing) run("PATCH", `/api/alerts/${initial!.id}`, data, "Alerta atualizado");
+    else run("POST", "/api/alerts", data, "Alerta criado");
+  }
+
+  return (
+    <Modal
+      title={editing ? "Editar alerta" : "Novo alerta"}
+      onClose={onClose}
+      footer={
+        <Footer
+          busy={busy}
+          onClose={onClose}
+          onDelete={editing ? () => confirm("Excluir este alerta?") && run("DELETE", `/api/alerts/${initial!.id}`, undefined, "Alerta excluído") : undefined}
+        />
+      }
+    >
+      <form id="nc-form" className="modal-body" onSubmit={submit}>
+        {error && <div className="error">{error}</div>}
+        <p className="label" style={{ margin: 0 }}>
+          Um lembrete de gasto que vem por aí. Aparece no sino de avisos e não entra em nenhuma conta nem no saldo.
+        </p>
+        <Field label="Mensagem">
+          <input
+            className="input"
+            autoFocus
+            value={f.message}
+            onChange={(e) => set("message", e.target.value)}
+            placeholder="Ex.: Renovar o seguro do carro"
+            required
+            maxLength={200}
+          />
+        </Field>
+        <div className="field-row">
+          <Field label="Valor">
+            <MoneyInput value={f.amount} onChange={(v) => set("amount", v)} />
+          </Field>
+          <Field label="Data limite" hint="Opcional. Depois dela o alerta fica como vencido.">
+            <input className="input" type="date" value={f.dueDate} onChange={(e) => set("dueDate", e.target.value)} />
+          </Field>
+        </div>
+        {editing && <Switch checked={f.resolved} onChange={(v) => set("resolved", v)} label="Resolvido" hint="Sai dos avisos do sino" />}
+      </form>
+    </Modal>
+  );
+}
+
 export function FormHost({ req, onClose }: { req: FormRequest; onClose: () => void }) {
   switch (req.type) {
     case "bill":
@@ -675,5 +748,7 @@ export function FormHost({ req, onClose }: { req: FormRequest; onClose: () => vo
       return <IncomeForm initial={req.initial} onClose={onClose} />;
     case "card":
       return <CardForm initial={req.initial} onClose={onClose} />;
+    case "alert":
+      return <AlertForm initial={req.initial} onClose={onClose} />;
   }
 }
