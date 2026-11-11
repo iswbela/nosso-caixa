@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "./lib/session";
 
-const PUBLIC = ["/login", "/cadastro", "/convite", "/api/auth", "/api/health"];
+// /api/cron e /api/webhooks se protegem com segredo próprio (CRON_SECRET, PLUGGY_WEBHOOK_SECRET)
+const PUBLIC = ["/login", "/cadastro", "/convite", "/api/auth", "/api/health", "/api/cron", "/api/webhooks"];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

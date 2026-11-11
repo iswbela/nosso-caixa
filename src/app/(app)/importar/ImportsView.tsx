@@ -5,6 +5,7 @@ import { useApp } from "@/components/AppProvider";
 import type { PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
+import { BankConnections, type ConnectionItem, type LinkedCard } from "@/components/BankConnections";
 import { PurchaseShare } from "@/components/Share";
 import { contactPart, installmentFor } from "@/lib/finance";
 import { brl } from "@/lib/money";
@@ -25,7 +26,13 @@ interface ImportItem {
   purchases: (PurchaseData & { dateLabel: string })[];
 }
 
-export function ImportsView({ imports }: { imports: ImportItem[] }) {
+export function ImportsView({
+  imports,
+  bank,
+}: {
+  imports: ImportItem[];
+  bank: { enabled: boolean; connections: ConnectionItem[]; linked: LinkedCard[] };
+}) {
   const { cards, person, openForm, mutate } = useApp();
   const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -50,6 +57,8 @@ export function ImportsView({ imports }: { imports: ImportItem[] }) {
           </button>
         </div>
       </section>
+
+      <BankConnections {...bank} />
 
       <section className="panel" style={{ padding: 16 }}>
         <div className="card-title" style={{ padding: "4px 6px 10px" }}>

@@ -40,6 +40,8 @@ export interface PurchaseData {
   contactPercent: number;
   /** só controle: não soma na fatura */
   offInvoice: boolean;
+  /** veio do Open Finance e ainda não foi conferida com a fatura importada */
+  provisional?: boolean;
 }
 export interface IncomeData {
   id: string;

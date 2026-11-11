@@ -33,6 +33,9 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Importar fatura** (CSV ou OFX, formato Nubank): prévia com renomear, divisão por gasto e aviso de
   duplicados. Cada importação entra em um cartão e fica no histórico, onde pode ser desfeita e refeita
   sem apagar nada.
+- **Open Finance (Pluggy)**: cartões ligados ao banco recebem as compras novas sozinhos, uma vez por dia,
+  como **provisórias**. Ao importar a fatura, cada provisória é conferida com a linha real (sem duplicar e
+  mantendo a divisão já escolhida). Veja [Open Finance](#open-finance-pluggy).
 - **Renda**, **dia a dia**, **reserva** (com meta) e **fluxo de caixa** de 12 meses.
 - Tema claro/escuro e layout responsivo.
 
@@ -98,6 +101,28 @@ Configuração (uma vez só):
 
 Para criar os usuários demo no banco da Vercel, rode localmente apontando para o Neon:
 `DATABASE_URL="<url do neon>" npm run db:seed`.
+
+## Open Finance (Pluggy)
+
+Opcional. Usa o **Meu Pluggy**, gratuito para uso pessoal (até 5 conexões, sem uso comercial).
+O acesso é só de leitura, o login é feito no próprio banco, e o app guarda apenas o id do item da Pluggy.
+
+1. Crie a conta em **dashboard.pluggy.ai** e conecte seus bancos em **meu.pluggy.ai**.
+2. No dashboard, ative o conector **MeuPluggy** (Customization → Connectors) e crie o item em
+   Applications → Demo → Connect Account → MeuPluggy. Copie o **id do item**, o **Client ID** e o **Client Secret**.
+3. Defina no servidor (Vercel → Environment Variables, ou `.env` local):
+
+| Variável | Descrição |
+| --- | --- |
+| `PLUGGY_CLIENT_ID` / `PLUGGY_CLIENT_SECRET` | Credenciais da Pluggy. Só no servidor, nunca no navegador |
+| `CRON_SECRET` | Segredo da tarefa diária (`vercel.json` agenda `GET /api/cron/bank-sync` às 8h de Brasília; a Vercel envia `Authorization: Bearer $CRON_SECRET`) |
+| `PLUGGY_WEBHOOK_SECRET` | Opcional. Para receber avisos da Pluggy em `POST /api/webhooks/pluggy`: cadastre o webhook com o cabeçalho `X-Webhook-Secret` |
+
+4. No app, em **Importar**, cole o id do item, ligue cada cartão do app ao cartão do banco e escolha
+   a partir de que dia trazer as compras (as anteriores entram pela fatura importada).
+
+Limites: a Pluggy atualiza os dados do banco uma vez por dia (não é tempo real), e a autorização do
+Meu Pluggy vale 1 ano. Depois disso é preciso entrar de novo em meu.pluggy.ai (o app avisa).
 
 ## Subindo em outra nuvem (Docker)
 

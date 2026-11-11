@@ -12,7 +12,8 @@ import { Icon } from "./Icons";
 import { NO_SHARE, ShareSelect, type ShareValue } from "./Share";
 import { Field, Modal } from "./ui";
 
-type Dup = { duplicate: "exact" | "similar" | null; match: string | null };
+/** `replaces`: compra provisória (Open Finance) que esta linha vai substituir. */
+type Dup = { duplicate: "exact" | "similar" | null; match: string | null; replaces?: string | null };
 type Row = StatementRow & { on: boolean; dup: Dup; share: ShareValue };
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -118,7 +119,7 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ created: number }>("POST", "/api/purchases/import", {
+      const res = await api<{ created: number; replaced?: number; leftover?: number }>("POST", "/api/purchases/import", {
         cardId,
         invoiceMonth: invoice,
         fileName: fileName || "fatura",
@@ -128,7 +129,11 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
       });
       router.refresh();
       onClose();
-      toast(`${res.created} ${res.created === 1 ? "gasto importado" : "gastos importados"} para ${card.label}`);
+      const done = res.created + (res.replaced ?? 0);
+      let msg = `${done} ${done === 1 ? "gasto importado" : "gastos importados"} para ${card.label}`;
+      if (res.replaced) msg += ` · ${res.replaced} ${res.replaced === 1 ? "provisória conferida" : "provisórias conferidas"}`;
+      if (res.leftover) msg += ` · ${res.leftover} ${res.leftover === 1 ? "provisória não apareceu" : "provisórias não apareceram"} na fatura`;
+      toast(msg);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -250,6 +255,7 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
                       )}
                       {r.dup.duplicate === "exact" && <span className="pill amber">Já importado</span>}
                       {r.dup.duplicate === "similar" && <span className="pill amber">Parecido com “{r.dup.match}”</span>}
+                      {r.dup.replaces && <span className="pill blue">Confere a provisória “{r.dup.replaces}”</span>}
                       {canShare && <ShareSelect compact value={r.share} disabled={!r.on} onChange={(v) => setRow(i, { share: v })} />}
                     </div>
                   </div>

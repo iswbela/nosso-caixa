@@ -76,6 +76,7 @@ model Group {
   reserve       ReserveMovement[]
   contacts      Contact[]
   imports       StatementImport[]
+  connections   BankConnection[]
 }
 
 model Membership {
@@ -139,10 +140,31 @@ model Card {
   limit      Int
   housing    Boolean           @default(false) // compras compartilhadas contam como moradia
   archived   Boolean           @default(false)
+  // Open Finance (Pluggy): conta de cartão vinculada e a partir de quando as compras são trazidas
+  pluggyAccountId    String?
+  pluggyConnectionId String?
+  syncFrom           DateTime?
   createdAt  DateTime          @default(now())
   group      Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  connection BankConnection?   @relation(fields: [pluggyConnectionId], references: [id], onDelete: SetNull)
   purchases  CardPurchase[]
   imports    StatementImport[]
+
+  @@index([groupId])
+}
+
+// Conexão Open Finance via Pluggy (Meu Pluggy). Só guarda o id do item: a senha do banco nunca passa por aqui.
+model BankConnection {
+  id          String    @id @default(cuid())
+  groupId     String
+  createdById String
+  itemId      String    @unique // um item só pode estar ligado a um grupo
+  label       String
+  lastSyncAt  DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  group       Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  cards       Card[]
 
   @@index([groupId])
 }
@@ -198,6 +220,8 @@ model CardPurchase {
   contactPercent Int              @default(0) // parte da pessoa: 50 ou 100 (só vale com contactId)
   offInvoice     Boolean          @default(false) // só controle: não soma na fatura (o valor já está em outra compra dela)
   importId       String? // fatura importada que criou esta compra
+  externalId     String? // id da transação na Pluggy (evita trazer a mesma compra duas vezes)
+  provisional    Boolean          @default(false) // veio do Open Finance e ainda não foi conferida com a fatura importada
   purchasedAt    DateTime         @default(now())
   createdAt      DateTime         @default(now())
   group          Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
@@ -205,6 +229,7 @@ model CardPurchase {
   contact        Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
   import         StatementImport? @relation(fields: [importId], references: [id], onDelete: Cascade)
 
+  @@unique([cardId, externalId])
   @@index([groupId, cardId])
   @@index([importId])
   @@index([contactId])

@@ -57,6 +57,8 @@ export interface PurchaseIn {
    * então não soma na fatura nem no limite. Continua valendo para o que a pessoa deve.
    */
   offInvoice?: boolean;
+  /** Veio do Open Finance e ainda não foi conferida com a fatura importada. Soma normalmente. */
+  provisional?: boolean;
 }
 export interface BillIn {
   id: string;

@@ -148,3 +148,17 @@ export const reserveSchema = z.object({
   amount: z.number().int().refine((v) => v !== 0, "Informe o valor"),
   description: text(),
 });
+
+// Open Finance (Pluggy)
+export const bankConnectionSchema = z.object({
+  itemId: z.string().trim().uuid("Cole o id do item da Pluggy (formato de UUID)"),
+  label: z.string().trim().max(60).default(""),
+});
+export const bankLinkSchema = z.object({
+  cardId: z.string().min(1, "Escolha o cartão"),
+  /** null desvincula o cartão */
+  connectionId: z.string().min(1).nullable(),
+  accountId: z.string().trim().min(1).max(80).optional(),
+  /** a partir de quando trazer as compras */
+  syncFrom: isoDay.transform(dayToDate).optional(),
+});

@@ -15,7 +15,7 @@ import { matchesQuery } from "@/lib/search";
 
 type Item = { purchase: PurchaseData; amount: number; index: number; total: number };
 type Card = ReturnType<typeof cardSummary> & {
-  raw: CardData;
+  raw: CardData & { pluggyAccountId?: string | null };
   paid: boolean;
   items: Item[];
   /** lançamentos de controle: não somam na fatura */
@@ -50,6 +50,7 @@ export function CardsView({
   const contactTotal = contact ? items.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0) : 0;
   const ownTotal = items.reduce((s, i) => s + ownCost(i.purchase, i.amount), 0);
   const offTotal = (cur?.offItems ?? []).reduce((s, i) => s + i.amount, 0);
+  const provisionalCount = (cur?.items ?? []).filter((i) => i.purchase.provisional).length;
   const cols = contact ? 6 : 5;
 
   return (
@@ -134,7 +135,10 @@ export function CardsView({
                   <b>
                     {cur.bank} {cur.name}
                   </b>
-                  <span className="label">fecha dia {cur.raw.closingDay} · vence dia {cur.raw.dueDay}</span>
+                  <span className="label">
+                    fecha dia {cur.raw.closingDay} · vence dia {cur.raw.dueDay}
+                    {cur.raw.pluggyAccountId ? " · ligado ao banco (Open Finance)" : ""}
+                  </span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button className="btn" onClick={() => openForm({ type: "card", initial: cur.raw })}>
@@ -204,6 +208,14 @@ export function CardsView({
                               </span>
                             </>
                           )}
+                          {i.purchase.provisional && (
+                            <>
+                              {" "}
+                              <span className="pill blue" title="Trazida pelo Open Finance. Será conferida quando a fatura for importada.">
+                                Provisória
+                              </span>
+                            </>
+                          )}
                         </td>
                         <td className="muted">
                           {i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}
@@ -230,6 +242,14 @@ export function CardsView({
                   <span>
                     {cur.offItems.length} {cur.offItems.length === 1 ? "lançamento fora da fatura" : "lançamentos fora da fatura"} (<b>{brl(offTotal)}</b>) não{" "}
                     {cur.offItems.length === 1 ? "soma" : "somam"} no total de <b>{brl(cur.invoice)}</b>: só {cur.offItems.length === 1 ? "controla" : "controlam"} o que a pessoa deve.
+                  </span>
+                </div>
+              )}
+              {!filtering && provisionalCount > 0 && (
+                <div className="filter-summary">
+                  <span>
+                    {provisionalCount} {provisionalCount === 1 ? "compra veio" : "compras vieram"} do banco pelo Open Finance e{" "}
+                    {provisionalCount === 1 ? "está provisória" : "estão provisórias"}: ao importar a fatura, cada uma é conferida com a linha real.
                   </span>
                 </div>
               )}
