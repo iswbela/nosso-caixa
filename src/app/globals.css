@@ -775,6 +775,7 @@ a.plan-card:hover { border-color: var(--blue); }
 
 /* ------------------------------------------------------------ celular: topo em cartões, abas flutuantes e botão + */
 .m-only, .add-fab { display: none; }
+.pp-web { display: contents; }
 .add-options { display: flex; flex-direction: column; gap: 8px; padding: 8px 20px 20px; }
 .add-options button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); text-align: left; }
 .add-options button:hover { background: var(--panel-2); }
@@ -1137,4 +1138,20 @@ a.plan-card:hover { border-color: var(--blue); }
   .fi-off-head b { font-size: 15px; font-weight: 600; }
   .fi-off p { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
   .fi-off .fi-item + .fi-item { border-top-color: var(--border-2); }
+
+  /* pessoas: um bloco por pessoa e os gastos da escolhida em lista, como a fatura */
+  .pp { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .pp .ci-head .label { font-size: 12.5px; white-space: nowrap; }
+  .pp .ci-head .label b { margin-left: 4px; color: var(--text); }
+  .pp .ci-tile .avatar { width: 36px; height: 36px; border: 0; font-size: 14px; }
+  .pp-head { display: flex; align-items: center; gap: 4px; margin: -6px -10px 10px 0; }
+  .pp-head > div { flex: 1; min-width: 0; }
+  .pp-head .label { display: block; margin-top: 2px; font-size: 12.5px; }
+  .pp-icon { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--muted); -webkit-tap-highlight-color: transparent; }
+  .pp-icon:active { background: var(--panel-2); }
+  .pp-icon:disabled { opacity: .5; }
+  .pp-icon svg { width: 20px; height: 20px; }
+  .pp-chip { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 15px; background: var(--panel-3); color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .pp-chip.on { background: var(--blue-soft); color: var(--blue); }
+  .pp .fi-note { margin-top: 10px; }
 }
