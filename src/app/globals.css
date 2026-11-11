@@ -983,8 +983,9 @@ a.plan-card:hover { border-color: var(--blue); }
   .fx-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 60px; padding: 10px 8px 10px 12px; border: 0; border-radius: 14px; background: none; text-align: left; -webkit-tap-highlight-color: transparent; }
   .fx-row.on, .fx-row:active { background: var(--panel-3); }
   .fx-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .fx-row-main b { font-size: 15px; font-weight: 600; }
-  .fx-row-v { flex: none; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .fx-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .fx-row-top b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .fx-row-top b:last-child { font-weight: 700; }
   .fx-row svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 }
 
