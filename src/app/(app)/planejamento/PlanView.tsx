@@ -49,7 +49,7 @@ export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; ba
   const perMonth = box ? monthlyToGoal(goal, box.balance, Math.max(m0, plan.startMonth), plan.targetMonth) : 0;
   const progress = goal > 0 && box ? Math.min(100, Math.max(0, (box.balance / goal) * 100)) : 0;
   const future = proj.months.filter((m) => m.month >= m0);
-  const avgSurplus = future.length ? Math.round(future.reduce((s, m) => s + m.income + m.extraCertain - m.bills - m.cards - m.estimate - m.oneOff, 0) / future.length) : 0;
+  const avgSurplus = future.length ? Math.round(future.reduce((s, m) => s + m.income + m.extraCertain + m.others - m.bills - m.cards - m.estimate - m.oneOff, 0) / future.length) : 0;
 
   const cols = proj.months.map((m) => ({
     month: m.month,
@@ -67,6 +67,7 @@ export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; ba
     { label: "Entradas certas", value: proj.totals.extraCertain, ...answer },
     { label: "Entradas prováveis", value: proj.totals.extraLikely, ...answer, off: !countLikely },
     { label: "Faturas dos cartões", value: -proj.totals.cards, ...real },
+    { label: "A receber de outras pessoas", value: proj.totals.others, tag: "A receber", cls: "amber" },
     { label: "Contas da casa e pessoais", value: -proj.totals.bills, ...real },
     { label: "Compras novas ainda por fazer", value: -proj.totals.estimate, ...answer },
     { label: "Gastos pontuais", value: -proj.totals.oneOffs, ...answer },

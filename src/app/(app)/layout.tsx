@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { QuickChat } from "@/components/QuickChat";
 import { MobileAdd } from "@/components/MobileAdd";
+import { parseTabs, TABS_COOKIE } from "@/lib/nav";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireContext();
@@ -32,13 +33,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     };
   });
 
-  const chatbot = (await cookies()).get("nc_chatbot")?.value === "1";
+  const jar = await cookies();
+  const chatbot = jar.get("nc_chatbot")?.value === "1";
+  const tabs = parseTabs(jar.get(TABS_COOKIE)?.value);
   const user = { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email };
   const group = { id: ctx.groupId, name: ctx.groups.find((g) => g.id === ctx.groupId)?.name ?? "" };
 
   return (
     <Suspense>
-      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)} initialChatbot={chatbot}>
+      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)} initialChatbot={chatbot} initialTabs={tabs}>
         <div className="shell">
           <Sidebar user={user} group={group} groups={ctx.groups} />
           <main className="main">

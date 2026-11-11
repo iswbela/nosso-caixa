@@ -37,19 +37,21 @@ function group(): GroupData {
 
 test("cardParts separa compras novas de parcelas e assinaturas", () => {
   const g = group();
-  // novembro: 1ª parcela da geladeira (1000) + assinatura (50) + metade do mercado (300) + metade do jantar (100)
-  assert.deepEqual(cardParts(g, "a", NOV), { total: 145000, fresh: 140000 });
+  // novembro: 1ª parcela da geladeira (1000) + assinatura (50) + metade do mercado (300) + jantar inteiro (200),
+  // do qual a Maria devolve 100
+  assert.deepEqual(cardParts(g, "a", NOV), { total: 155000, others: 10000, fresh: 140000 });
   // quem não é dono do cartão só carrega a parte dele nas compras do grupo
-  assert.deepEqual(cardParts(g, "b", NOV), { total: 30000, fresh: 30000 });
+  assert.deepEqual(cardParts(g, "b", NOV), { total: 30000, others: 0, fresh: 30000 });
   // dezembro: 2ª parcela e assinatura, nada novo
-  assert.deepEqual(cardParts(g, "a", NOV + 1), { total: 105000, fresh: 0 });
+  assert.deepEqual(cardParts(g, "a", NOV + 1), { total: 105000, others: 0, fresh: 0 });
 });
 
-test("basisMonth do grupo soma todos os membros e bate com a fatura menos a parte de quem é de fora", () => {
+test("basisMonth do grupo soma todos os membros e separa a parte de quem é de fora", () => {
   const g = group();
   const b = basisMonth(g, ["a", "b"], NOV, today);
   assert.equal(b.income, 1200000);
-  assert.equal(b.cards, 175000); // fatura de 1850 menos os 100 que a Maria devolve
+  assert.equal(b.cards, 185000); // a fatura inteira
+  assert.equal(b.others, 10000); // os 100 que a Maria devolve
   assert.equal(b.bills, 210000);
   assert.equal(b.fresh, 170000);
   // o 13º entra nas contas do mês seguinte ao recebimento (janeiro)
@@ -67,7 +69,7 @@ test("invoiceClosed: cartão que fecha depois do vencimento fecha no mês anteri
   assert.equal(basisMonth(group(), ["a"], NOV + 1, today).closed, false);
 });
 
-const flat = (month: number, over: Partial<BasisMonth> = {}): BasisMonth => ({ month, income: 1000000, bills: 300000, cards: 100000, fresh: 0, closed: false, ...over });
+const flat = (month: number, over: Partial<BasisMonth> = {}): BasisMonth => ({ month, income: 1000000, bills: 300000, cards: 100000, others: 0, fresh: 0, closed: false, ...over });
 
 test("projectPlan acumula o saldo e separa o que é provável", () => {
   const basis = [flat(NOV, { closed: true, fresh: 80000 }), flat(NOV + 1), flat(NOV + 2)];
@@ -122,4 +124,25 @@ test("planChanges aponta os meses em que a fatura mudou", () => {
   assert.equal(planChanges(before, before), null);
   assert.equal(planChanges(null, after), null);
   assert.deepEqual(planChanges(before, after), { from: 1200000, to: 1168000, cards: [{ month: NOV, delta: 32000 }] });
+});
+
+test("projectPlan soma como a receber a parte de quem é de fora, sem contar duas vezes", () => {
+  const answers = { startMonth: NOV, targetMonth: NOV, cost: null, saved: 0, monthlySpend: 0, extras: [], oneOffs: [] };
+  const p = projectPlan([flat(NOV, { cards: 150000, others: 50000 })], answers);
+  assert.equal(p.totals.cards, 150000);
+  assert.equal(p.totals.others, 50000);
+  // 10.000 de salário − 3.000 de contas − 1.500 de fatura + 500 a receber
+  assert.equal(p.certain, 600000);
+  // a fatura guardada para comparar continua líquida
+  assert.deepEqual(snapshotOf(p).cards, { [String(NOV)]: 100000 });
+});
+
+test("lançamento fora da fatura só entra como a receber", () => {
+  const g = group();
+  g.purchases.push({ id: "p5", cardId: "c1", description: "Uber da Maria", amount: 3000, installments: 1, firstMonth: NOV, recurring: false, endMonth: null, shared: false, contactId: "x", contactPercent: 100, offInvoice: true });
+  const b = basisMonth(g, ["a"], NOV, today);
+  const before = basisMonth(group(), ["a"], NOV, today);
+  assert.equal(b.cards, before.cards); // a fatura não muda
+  assert.equal(b.others, before.others + 3000);
+  assert.equal(b.bills, before.bills);
 });

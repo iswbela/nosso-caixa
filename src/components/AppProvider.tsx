@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { monthKey, parseMonthKey } from "@/lib/month";
 import { api } from "@/lib/client";
+import { TABS_COOKIE } from "@/lib/nav";
 import { FormHost, type FormRequest } from "./Forms";
 
 export interface PersonLite {
@@ -50,6 +51,9 @@ interface Ctx {
   /** Celular: troca o botão + pelo chat de lançamento rápido. */
   chatbot: boolean;
   setChatbot: (v: boolean) => void;
+  /** Celular: telas escolhidas para a barra de abas, na ordem. */
+  tabs: string[];
+  setTabs: (v: string[]) => void;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -68,6 +72,7 @@ export function AppProvider({
   contacts,
   startMonth,
   initialChatbot,
+  initialTabs,
   children,
 }: {
   viewerId: string;
@@ -77,6 +82,7 @@ export function AppProvider({
   contacts: ContactLite[];
   startMonth: number;
   initialChatbot: boolean;
+  initialTabs: string[];
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -92,6 +98,12 @@ export function AppProvider({
   const setChatbot = useCallback((v: boolean) => {
     setChatbotState(v);
     document.cookie = `nc_chatbot=${v ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+  }, []);
+
+  const [tabs, setTabsState] = useState(initialTabs);
+  const setTabs = useCallback((v: string[]) => {
+    setTabsState(v);
+    document.cookie = `${TABS_COOKIE}=${encodeURIComponent(v.join(","))}; path=/; max-age=31536000; samesite=lax`;
   }, []);
 
   const toast = useCallback((m: string) => {
@@ -145,8 +157,10 @@ export function AppProvider({
       setMenuOpen,
       chatbot,
       setChatbot,
+      tabs,
+      setTabs,
     }),
-    [viewerId, isOwner, people, cards, contacts, month, startMonth, setMonth, toast, mutate, rev, menuOpen, chatbot, setChatbot],
+    [viewerId, isOwner, people, cards, contacts, month, startMonth, setMonth, toast, mutate, rev, menuOpen, chatbot, setChatbot, tabs, setTabs],
   );
 
   return (

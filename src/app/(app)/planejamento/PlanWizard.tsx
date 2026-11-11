@@ -200,6 +200,7 @@ export function PlanWizard({
     { label: `Salários · ${proj.months.length} ${proj.months.length === 1 ? "mês" : "meses"}`, value: proj.totals.income },
     { label: "Entradas certas", value: proj.totals.extraCertain },
     { label: "Faturas dos cartões", value: -proj.totals.cards },
+    { label: "A receber de outras pessoas", value: proj.totals.others },
     { label: "Contas da casa e pessoais", value: -proj.totals.bills },
     { label: "Compras novas (estimativa)", value: -proj.totals.estimate },
     { label: "Gastos pontuais", value: -proj.totals.oneOffs },
@@ -306,6 +307,11 @@ export function PlanWizard({
                 <div className="sum-row" style={{ borderBottom: 0 }}>
                   <span className="t">
                     Total em faturas até {monthShortLabel(target)}: <b className="money">{brl(proj.totals.cards)}</b>
+                    {proj.totals.others > 0 && (
+                      <span className="label" style={{ display: "block", marginTop: 2 }}>
+                        Desse total, <b className="money">{brl(proj.totals.others)}</b> são de outras pessoas e entram no plano como dinheiro a receber.
+                      </span>
+                    )}
                   </span>
                   <Link href="/cartoes" className="btn sm">
                     Falta alguma compra parcelada?

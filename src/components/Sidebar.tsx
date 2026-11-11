@@ -8,23 +8,9 @@ import { Icon } from "./Icons";
 import { Avatar } from "./ui";
 import { useApp } from "./AppProvider";
 import { SettingsModal } from "./MobileAdd";
+import { ALL_SCREENS, MENU, SETTINGS } from "@/lib/nav";
 
-const MENU = [
-  { href: "/", label: "Visão geral", icon: "grid" },
-  { href: "/fluxo", label: "Fluxo de caixa", icon: "flow" },
-  { href: "/cartoes", label: "Cartões", icon: "card" },
-  { href: "/planejamento", label: "Planejamento", icon: "target" },
-  { href: "/importar", label: "Importar fatura", icon: "upload" },
-  { href: "/pessoas", label: "Pessoas", icon: "users" },
-  { href: "/casa", label: "Nossa casa", icon: "building" },
-  { href: "/reserva", label: "Nossa reserva", icon: "safe" },
-];
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "";
-
-const SETTINGS = [
-  { href: "/renda", label: "Nossa renda", icon: "wallet" },
-  { href: "/contas", label: "Contas da casa", icon: "home" },
-];
 
 export function Sidebar({
   user,
@@ -38,7 +24,7 @@ export function Sidebar({
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
-  const { people, viewerId, toast, menuOpen: more, setMenuOpen: setMore } = useApp();
+  const { people, viewerId, toast, menuOpen: more, setMenuOpen: setMore, tabs } = useApp();
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -99,15 +85,9 @@ export function Sidebar({
   };
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  // Celular: quatro abas fixas embaixo; o menu completo abre pelo botão do topo.
-  const SHORT: Record<string, { label: string; icon?: string }> = {
-    "/": { label: "Início", icon: "home" },
-    "/fluxo": { label: "Fluxo" },
-    "/casa": { label: "Casa" },
-  };
-  const TAB_HREFS = ["/", "/fluxo", "/cartoes", "/casa"];
-  const TABS = MENU.filter((i) => TAB_HREFS.includes(i.href)).map((i) => ({ ...i, ...SHORT[i.href] }));
-  const ALL = [...MENU, ...SETTINGS];
+  // Celular: as abas escolhidas nas configurações ficam embaixo; o menu completo abre pelo botão do topo.
+  const TABS = tabs.map((h) => ALL_SCREENS.find((i) => i.href === h)).filter((i) => !!i);
+  const ALL = ALL_SCREENS;
 
   return (
     <>
@@ -194,11 +174,11 @@ export function Sidebar({
     </aside>
 
     {/* Celular: barra de abas + gaveta "Mais" */}
-    <nav className="tabbar" aria-label="Navegação">
+    <nav className="tabbar" aria-label="Navegação" style={{ gridTemplateColumns: `repeat(${TABS.length}, 1fr)` }}>
       {TABS.map((t) => (
         <Link key={t.href} href={t.href + q} className={isActive(t.href) ? "active" : ""} aria-current={isActive(t.href) ? "page" : undefined}>
-          <Icon name={t.icon} />
-          {t.label}
+          <Icon name={t.tabIcon ?? t.icon} />
+          {t.short}
         </Link>
       ))}
     </nav>
