@@ -1028,3 +1028,72 @@ a.plan-card:hover { border-color: var(--blue); }
   .amount.xl .cur { font-size: 34px; }
   .topbar .m-month .month-title { font-size: 18px; }
 }
+
+/* ------------------------------------------------------------ dividir compra (gaveta aberta pela lista de compras do celular) */
+.share-opts { display: flex; flex-direction: column; gap: 8px; }
+.share-opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px; border: 1.5px solid var(--border-2); border-radius: 14px; background: var(--panel); text-align: left; }
+.share-opt i { width: 22px; height: 22px; flex: none; border: 2px solid var(--faint); border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.share-opt i svg { width: 13px; height: 13px; stroke-width: 3; }
+.share-opt b { display: block; font-size: 15px; font-weight: 600; }
+.share-opt small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.share-opt.on { border-color: var(--blue); background: var(--blue-soft); }
+.share-opt.on i { border-color: var(--blue); background: var(--blue); }
+
+/* ------------------------------------------------------------ celular: detalhe da fatura do cartão */
+@media (max-width: 900px) {
+  .inv-detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  /* de quem é a fatura */
+  .fi-split { display: flex; gap: 3px; height: 10px; margin-top: 14px; border-radius: 5px; overflow: hidden; }
+  .fi-split i { display: block; min-width: 3px; }
+  .fi-legend { display: flex; gap: 12px; margin-top: 12px; }
+  .fi-legend > div { flex: 1; min-width: 0; }
+  .fi-legend .label { display: flex; align-items: center; gap: 6px; }
+  .fi-legend b { display: block; margin-top: 4px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+
+  /* ações: círculo com ícone e o texto embaixo */
+  .fi-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+  .fi-action { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-size: 12.5px; font-weight: 500; text-align: center; -webkit-tap-highlight-color: transparent; }
+  .fi-action i { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-3); color: var(--text); }
+  .fi-action i svg { width: 22px; height: 22px; }
+  .fi-action.primary i { background: var(--blue); color: #fff; }
+  .fi-action.done i { background: var(--green-soft); color: var(--green); }
+  .fi-action:active i { transform: scale(.96); }
+  .fi-action:disabled { opacity: .5; }
+
+  /* compras em lista */
+  .fi-list { padding: 18px 16px 16px; }
+  .fi-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .fi-list .search-box { max-width: none; }
+  .fi-tabs { display: flex; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 14px; background: var(--panel-3); overflow-x: auto; scrollbar-width: none; }
+  .fi-tabs button { flex: 1 0 auto; height: 40px; padding: 0 14px; border: 0; border-radius: 11px; background: none; color: var(--text-2); font-size: 14px; font-weight: 500; white-space: nowrap; }
+  .fi-tabs button.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(16, 24, 40, .1); }
+  .fi-sum { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; padding: 14px 16px; border-radius: 14px; background: var(--blue-soft); font-size: 12.5px; color: var(--text-2); }
+  .fi-sum b { font-size: 22px; letter-spacing: -0.02em; color: var(--text); }
+  .fi-note { margin-top: 16px; font-size: 12.5px; color: var(--muted); }
+  .fi-note b { color: var(--text); }
+
+  /* o dia não tem linha embaixo: o divisor fica só entre uma compra e outra */
+  .fi-day { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 28px 0 2px; font-size: 12.5px; color: var(--muted); }
+  .fi-day b { font-size: 14px; font-weight: 600; }
+  .fi-item { padding-bottom: 8px; }
+  .fi-item + .fi-item { border-top: 1px solid var(--border); }
+  .fi-main { display: flex; align-items: center; gap: 6px; width: 100%; padding: 16px 0 2px; border: 0; background: none; text-align: left; -webkit-tap-highlight-color: transparent; }
+  .fi-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fi-value { flex: none; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .fi-value.off { color: var(--muted); }
+  .fi-main svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+  .fi-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; min-height: 40px; font-size: 12.5px; color: var(--muted); }
+  .fi-chip { display: inline-flex; align-items: center; height: 40px; padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+  .fi-chip span { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px 0 10px; border-radius: 15px; background: var(--panel-3); color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .fi-chip.on span { background: var(--blue-soft); color: var(--blue); }
+  .fi-chip svg { width: 14px; height: 14px; }
+  .fi-right { margin-left: auto; white-space: nowrap; }
+
+  /* lançamentos de controle, separados do que soma na fatura */
+  .fi-off { margin-top: 24px; padding: 16px 14px 6px; border-radius: 16px; background: var(--panel-2); }
+  .fi-off-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .fi-off-head b { font-size: 15px; font-weight: 600; }
+  .fi-off p { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+  .fi-off .fi-item + .fi-item { border-top-color: var(--border-2); }
+}

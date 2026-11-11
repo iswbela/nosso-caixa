@@ -12,6 +12,11 @@ export const NO_SHARE: ShareValue = { shared: false, contactId: null, contactPer
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 
+/** Corpo do PATCH da divisão: sem pessoa não vai percentual (a API só aceita 50 ou 100 e zera sozinha). */
+export function sharePatch(v: ShareValue) {
+  return v.contactId ? { shared: false, contactId: v.contactId, contactPercent: v.contactPercent === 100 ? 100 : 50 } : { shared: v.shared, contactId: null };
+}
+
 /** "Maria Clara · 50/50" | "Maria Clara · 100%" | "Grupo" | null */
 export function shareLabel(v: ShareValue, contacts: ContactLite[]): string | null {
   if (v.contactId) {
@@ -78,7 +83,7 @@ export function PurchaseShare({ purchase }: { purchase: { id: string } & ShareVa
     <ShareSelect
       compact
       value={{ shared: purchase.shared, contactId: purchase.contactId, contactPercent: purchase.contactPercent }}
-      onChange={(v) => mutate("PATCH", `/api/purchases/${purchase.id}`, v, "Divisão atualizada")}
+      onChange={(v) => mutate("PATCH", `/api/purchases/${purchase.id}`, sharePatch(v), "Divisão atualizada")}
     />
   );
 }
