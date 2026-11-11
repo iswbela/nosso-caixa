@@ -12,6 +12,7 @@ const MENU = [
   { href: "/", label: "Visão geral", icon: "grid" },
   { href: "/fluxo", label: "Fluxo de caixa", icon: "flow" },
   { href: "/cartoes", label: "Cartões", icon: "card" },
+  { href: "/planejamento", label: "Planejamento", icon: "target" },
   { href: "/importar", label: "Importar fatura", icon: "upload" },
   { href: "/pessoas", label: "Pessoas", icon: "users" },
   { href: "/casa", label: "Nossa casa", icon: "building" },
