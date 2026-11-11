@@ -122,6 +122,9 @@ h1, h2, h3, p { margin: 0; }
 .menu button:hover, .menu a:hover { background: var(--panel-2); }
 .menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
 .menu .check { margin-left: auto; color: var(--blue); }
+.notice-row { display: flex; align-items: center; gap: 4px; }
+.notice-row > button:first-child { flex: 1; min-width: 0; }
+.menu .notice-pay { width: auto; flex: none; gap: 4px; padding: 6px 8px; color: var(--green); font-weight: 600; font-size: 11.5px; border: 1px solid var(--border-2); }
 
 /* ------------------------------------------------------------ topbar */
 .topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 10px 20px; min-height: 58px; }
