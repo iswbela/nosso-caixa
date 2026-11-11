@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { MONTHS, MONTHS_SHORT, currentMonth, monthYear, toMonth } from "@/lib/month";
+import { MONTHS, MONTHS_SHORT, monthYear, toMonth } from "@/lib/month";
 import { brl } from "@/lib/money";
 import { alertDueLabel } from "@/lib/alerts";
 import { api } from "@/lib/client";
@@ -39,7 +39,7 @@ function useOutside(open: boolean, close: () => void) {
 }
 
 export function Topbar() {
-  const { month, setMonth, openForm, mutate, rev } = useApp();
+  const { month, startMonth, setMonth, openForm, mutate, rev } = useApp();
   const pathname = usePathname();
   const [picker, setPicker] = useState(false);
   const [pickYear, setPickYear] = useState(monthYear(month));
@@ -117,8 +117,8 @@ export function Topbar() {
                     style={{
                       justifyContent: "center",
                       background: on ? "var(--blue)" : undefined,
-                      color: on ? "#fff" : m === currentMonth() ? "var(--blue)" : undefined,
-                      fontWeight: on || m === currentMonth() ? 700 : 500,
+                      color: on ? "#fff" : m === startMonth ? "var(--blue)" : undefined,
+                      fontWeight: on || m === startMonth ? 700 : 500,
                     }}
                   >
                     {label}
@@ -126,15 +126,15 @@ export function Topbar() {
                 );
               })}
             </div>
-            {month !== currentMonth() && (
+            {month !== startMonth && (
               <button
                 style={{ justifyContent: "center", marginTop: 6, color: "var(--blue)", fontWeight: 600 }}
                 onClick={() => {
-                  setMonth(currentMonth());
+                  setMonth(startMonth);
                   setPicker(false);
                 }}
               >
-                Voltar para o mês atual
+                Voltar para a fatura atual
               </button>
             )}
           </div>

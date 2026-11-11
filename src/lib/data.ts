@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "./db";
-import type { GroupData } from "./finance";
+import { openInvoiceMonth, type GroupData } from "./finance";
 
 /** Compras que contam: as de faturas importadas e depois desfeitas ficam de fora. */
 export const ACTIVE_PURCHASE = { OR: [{ importId: null }, { import: { undoneAt: null } }] };
@@ -59,3 +59,16 @@ export async function loadGroup(groupId: string, m: number) {
 }
 
 export type Person = Awaited<ReturnType<typeof loadGroup>>["people"][number];
+
+const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+
+/** Mês padrão das telas (sem ?m=): a fatura aberta hoje dos cartões da pessoa (ou do grupo, se ela não tiver). */
+export function startMonthOf(cards: { ownerId: string; closingDay: number; dueDay: number }[], userId: string): number {
+  const mine = cards.filter((c) => c.ownerId === userId);
+  return openInvoiceMonth(mine.length ? mine : cards, todayKey.format(new Date()));
+}
+
+export async function startMonth(groupId: string, userId: string): Promise<number> {
+  const cards = await prisma.card.findMany({ where: { groupId, archived: false }, select: { ownerId: true, closingDay: true, dueDay: true } });
+  return startMonthOf(cards, userId);
+}

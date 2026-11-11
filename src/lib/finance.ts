@@ -278,6 +278,18 @@ export function invoiceMonthFor(card: { closingDay: number; dueDay: number }, da
   return card.closingDay < card.dueDay ? closeMonth : closeMonth + 1;
 }
 
+/**
+ * Mês em que o app abre: o da fatura ainda aberta hoje (a mais próxima, se houver vários cartões).
+ * Sem cartões, cai no mês do calendário.
+ */
+export function openInvoiceMonth(cards: { closingDay: number; dueDay: number }[], today: string): number {
+  if (cards.length === 0) {
+    const [y, m] = today.split("-").map(Number);
+    return toMonth(y, m);
+  }
+  return Math.min(...cards.map((c) => invoiceMonthFor(c, today)));
+}
+
 function daysBetween(a: Date, b: Date): number {
   const d1 = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
   const d2 = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());

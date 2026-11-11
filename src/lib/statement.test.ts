@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseStatement, parseAmount, cleanTitle, decodeStatement } from "./statement.ts";
-import { invoiceMonthFor } from "./finance.ts";
+import { invoiceMonthFor, openInvoiceMonth } from "./finance.ts";
 import { toMonth } from "./month.ts";
 
 const CSV = `date,title,amount
@@ -112,4 +112,14 @@ test("mês da fatura pela data da compra", () => {
   assert.equal(invoiceMonthFor(outro, "2026-11-02"), toMonth(2026, 11));
   assert.equal(invoiceMonthFor(outro, "2026-11-03"), toMonth(2026, 12));
   assert.equal(invoiceMonthFor({ closingDay: 31, dueDay: 8 }, "2026-02-28"), toMonth(2026, 4));
+});
+
+test("openInvoiceMonth: abre na fatura ainda aberta", () => {
+  const nubank = { closingDay: 27, dueDay: 4 };
+  const outro = { closingDay: 3, dueDay: 10 };
+  assert.equal(openInvoiceMonth([nubank], "2026-11-11"), toMonth(2026, 12)); // fecha 27/11, vence 4/12
+  assert.equal(openInvoiceMonth([nubank], "2026-11-28"), toMonth(2027, 1));
+  assert.equal(openInvoiceMonth([outro], "2026-11-11"), toMonth(2026, 12)); // fechou 3/11: próxima fecha 3/12
+  assert.equal(openInvoiceMonth([nubank, { closingDay: 15, dueDay: 25 }], "2026-11-11"), toMonth(2026, 11));
+  assert.equal(openInvoiceMonth([], "2026-11-11"), toMonth(2026, 11));
 });

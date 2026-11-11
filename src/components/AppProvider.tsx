@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { currentMonth, monthKey, parseMonthKey } from "@/lib/month";
+import { monthKey, parseMonthKey } from "@/lib/month";
 import { api } from "@/lib/client";
 import { FormHost, type FormRequest } from "./Forms";
 
@@ -34,6 +34,8 @@ interface Ctx {
   cards: CardLite[];
   contacts: ContactLite[];
   month: number;
+  /** Mês em que as telas abrem: o da fatura aberta hoje. */
+  startMonth: number;
   setMonth: (m: number) => void;
   person: (id: string) => PersonLite | undefined;
   openForm: (f: FormRequest) => void;
@@ -58,6 +60,7 @@ export function AppProvider({
   people,
   cards,
   contacts,
+  startMonth,
   children,
 }: {
   viewerId: string;
@@ -65,12 +68,13 @@ export function AppProvider({
   people: PersonLite[];
   cards: CardLite[];
   contacts: ContactLite[];
+  startMonth: number;
   children: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const month = parseMonthKey(params.get("m")) ?? currentMonth();
+  const month = parseMonthKey(params.get("m")) ?? startMonth;
   const [form, setForm] = useState<FormRequest | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
@@ -83,12 +87,12 @@ export function AppProvider({
   const setMonth = useCallback(
     (m: number) => {
       const q = new URLSearchParams(params.toString());
-      if (m === currentMonth()) q.delete("m");
+      if (m === startMonth) q.delete("m");
       else q.set("m", monthKey(m));
       const s = q.toString();
       router.push(s ? `${pathname}?${s}` : pathname);
     },
-    [params, pathname, router],
+    [params, pathname, router, startMonth],
   );
 
   const mutate = useCallback(
@@ -115,6 +119,7 @@ export function AppProvider({
       cards,
       contacts,
       month,
+      startMonth,
       setMonth,
       person: (id) => people.find((p) => p.userId === id),
       openForm: setForm,
@@ -122,7 +127,7 @@ export function AppProvider({
       mutate,
       rev,
     }),
-    [viewerId, isOwner, people, cards, contacts, month, setMonth, toast, mutate, rev],
+    [viewerId, isOwner, people, cards, contacts, month, startMonth, setMonth, toast, mutate, rev],
   );
 
   return (

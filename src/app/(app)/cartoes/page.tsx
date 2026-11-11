@@ -1,7 +1,7 @@
 import { requireContext } from "@/lib/auth";
-import { loadGroup } from "@/lib/data";
+import { loadGroup, startMonth } from "@/lib/data";
 import { cardSummary, invoiceItems, invoiceTotal, offInvoiceItems } from "@/lib/finance";
-import { currentMonth, parseMonthKey } from "@/lib/month";
+import { parseMonthKey } from "@/lib/month";
 import { CardsView } from "./CardsView";
 
 /** Dia da compra (AAAA-MM-DD) no fuso de Brasília: datas da fatura ficam ao meio-dia UTC, as manuais na hora em que foram lançadas. */
@@ -10,7 +10,7 @@ const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" 
 export default async function CardsPage({ searchParams }: { searchParams: Promise<{ m?: string; card?: string }> }) {
   const ctx = await requireContext();
   const sp = await searchParams;
-  const m = parseMonthKey(sp.m) ?? currentMonth();
+  const m = parseMonthKey(sp.m) ?? (await startMonth(ctx.groupId, ctx.user.id));
   const { data } = await loadGroup(ctx.groupId, m);
   const today = new Date();
   const row = (i: ReturnType<typeof invoiceItems>[number]) => ({

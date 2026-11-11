@@ -1,8 +1,8 @@
 import { requireContext } from "@/lib/auth";
-import { loadGroup } from "@/lib/data";
+import { loadGroup, startMonth } from "@/lib/data";
 import { prisma } from "@/lib/db";
 import { receivables } from "@/lib/finance";
-import { currentMonth, parseMonthKey } from "@/lib/month";
+import { parseMonthKey } from "@/lib/month";
 import { PeopleView } from "./PeopleView";
 
 /** Dia da compra (AAAA-MM-DD) no fuso de Brasília, igual à tela de cartões. */
@@ -10,7 +10,7 @@ const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" 
 
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const ctx = await requireContext();
-  const m = parseMonthKey((await searchParams).m) ?? currentMonth();
+  const m = parseMonthKey((await searchParams).m) ?? (await startMonth(ctx.groupId, ctx.user.id));
   const [{ data }, contacts] = await Promise.all([
     loadGroup(ctx.groupId, m),
     prisma.contact.findMany({ where: { groupId: ctx.groupId }, orderBy: { name: "asc" } }),

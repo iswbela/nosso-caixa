@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { requireContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { startMonthOf } from "@/lib/data";
 import { AppProvider } from "@/components/AppProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <Suspense>
-      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts}>
+      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)}>
         <div className="shell">
           <Sidebar
             user={{ id: ctx.user.id, name: ctx.user.name, email: ctx.user.email }}
