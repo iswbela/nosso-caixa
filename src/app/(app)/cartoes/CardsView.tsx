@@ -1,17 +1,17 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useState } from "react";
+import Link from "next/link";
 import { useApp } from "@/components/AppProvider";
 import { CreditCard } from "@/components/CreditCard";
 import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
 import { InvoiceTimeline } from "@/components/InvoiceTimeline";
-import { Avatar, Modal, SearchBox } from "@/components/ui";
+import { Amount, Avatar, Modal, SearchBox } from "@/components/ui";
 import { NO_SHARE, PurchaseShare, firstName, sharePatch, type ShareValue } from "@/components/Share";
-import { brl, money } from "@/lib/money";
+import { brl, money, pct } from "@/lib/money";
 import { MONTHS_SHORT, dateInMonth, monthKey, monthLabel, monthNum, monthShortLabel } from "@/lib/month";
-import { CardArt } from "@/components/Illustrations";
 import { exportInvoicePdf, slug } from "@/lib/pdf-export";
 import { contactPart, ownCost, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
@@ -69,7 +69,6 @@ export function CardsView({
   const [sel, setSel] = useState(initialCard && cards.some((c) => c.id === initialCard) ? initialCard : cards[0]?.id);
   const cur = cards.find((c) => c.id === sel) ?? cards[0];
   const owner = cur ? person(cur.raw.ownerId) : undefined;
-  const sharedTotal = cur?.items.filter((i) => i.purchase.shared).reduce((s, i) => s + i.amount, 0) ?? 0;
   const contact = contacts.find((c) => c.id === who);
   const contactName = contact?.name.split(" ")[0];
   const all = cur ? [...cur.items, ...cur.offItems] : [];
@@ -82,7 +81,6 @@ export function CardsView({
   const provisionalCount = (cur?.items ?? []).filter((i) => i.purchase.provisional).length;
   const cols = contact ? 6 : 5;
   const [exporting, setExporting] = useState(false);
-  const detailRef = useRef<HTMLElement>(null);
 
   /** Exporta o que está na tabela: respeita "Todas" / "Só fulano" e o filtro de texto. */
   async function exportPdf() {
@@ -120,18 +118,6 @@ export function CardsView({
 
   return (
     <>
-      {cards.length > 0 && (
-        <MobileInvoices
-          month={month}
-          cards={cards}
-          onPick={(id) => {
-            setSel(id);
-            requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-          }}
-          onImport={() => setImporting(true)}
-          onNewCard={() => openForm({ type: "card" })}
-        />
-      )}
       <section className={`panel page-head${cards.length > 0 ? " desk-only" : ""}`}>
         <div>
           <h1>Cartões</h1>
@@ -178,7 +164,7 @@ export function CardsView({
           </section>
 
           {cur && (
-            <section className="panel" style={{ padding: 20, scrollMarginTop: 96 }} ref={detailRef}>
+            <section className="panel desk-only" style={{ padding: 20 }}>
               <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
                 <div className="section-label" style={{ margin: 0 }}>
                   Próximas faturas
@@ -192,9 +178,13 @@ export function CardsView({
           )}
 
           {cur && (
-            <MobileInvoiceDetail
+            <MobileCards
               month={month}
+              cards={cards}
               cur={cur}
+              onPick={setSel}
+              onImport={() => setImporting(true)}
+              onNewCard={() => openForm({ type: "card" })}
               all={all}
               items={items}
               contact={contact}
@@ -208,32 +198,7 @@ export function CardsView({
             />
           )}
 
-          {cur && (
-            <div className="grid-3 desk-only">
-              <div className="panel stat">
-                <div className="label">Fatura {monthShortLabel(month)}</div>
-                <div className="v">{brl(cur.invoice)}</div>
-                <div style={{ marginTop: 8 }}>
-                  <span className={`pill ${cur.status === "Paga" ? "green" : cur.status === "Aberta" ? "blue" : "amber"}`}>{cur.status}</span>{" "}
-                  <span className="label">vence {cur.due}</span>
-                </div>
-              </div>
-              <div className="panel stat">
-                <div className="label">Limite livre</div>
-                <div className="v">{brl(cur.freeLimit)}</div>
-                <div className="progress" style={{ marginTop: 10 }}>
-                  <div style={{ width: `${cur.raw.limit > 0 ? Math.max(0, Math.min(100, (cur.freeLimit / cur.raw.limit) * 100)) : 0}%` }} />
-                </div>
-              </div>
-              <div className="panel stat">
-                <div className="label">Compras compartilhadas</div>
-                <div className="v">{brl(sharedTotal)}</div>
-                <div className="label" style={{ marginTop: 8 }}>
-                  entram na divisão da casa
-                </div>
-              </div>
-            </div>
-          )}
+          {cur && <InvoiceStats month={month} cur={cur} />}
 
           {cur && (
             <section className="panel desk-only" style={{ padding: 16 }}>
@@ -426,88 +391,6 @@ function closingIn(card: { closingDay: number; dueDay: number }, m: number) {
   return Math.round((closing.getTime() - today.getTime()) / 86_400_000);
 }
 
-/** Celular: resumo das faturas do mês e um cartão por fatura. Tocar abre o detalhe abaixo. */
-function MobileInvoices({
-  month,
-  cards,
-  onPick,
-  onImport,
-  onNewCard,
-}: {
-  month: number;
-  cards: Card[];
-  onPick: (id: string) => void;
-  onImport: () => void;
-  onNewCard: () => void;
-}) {
-  const total = cards.reduce((s, c) => s + c.invoice, 0);
-  const mName = monthLabel(month).split(" ")[0].toLowerCase();
-  return (
-    <div className="m-only m-invoices">
-      <section className="panel card inv-summary">
-        <div className="card-title">Cartões de crédito</div>
-        <div className="illus" style={{ top: 14, right: 18 }}>
-          <CardArt size={90} />
-        </div>
-        <div className="inv-total">
-          <span className="cur">R$</span> {money(total)}
-        </div>
-        <div className="label">total das faturas que vencem em {mName}</div>
-        <div className="inv-summary-actions">
-          <button className="btn sm" onClick={onImport}>
-            <Icon name="upload" /> Importar fatura
-          </button>
-          <button className="btn sm" onClick={onNewCard}>
-            <Icon name="plus" /> Novo cartão
-          </button>
-        </div>
-      </section>
-      {cards.map((c) => {
-        const days = closingIn(c.raw, month);
-        const due = dateInMonth(month, c.raw.dueDay);
-        const limit = c.raw.limit;
-        const used = limit > 0 ? Math.max(0, Math.min(100, ((limit - c.freeLimit) / limit) * 100)) : 0;
-        const count = c.items.length;
-        return (
-          <button key={c.id} className="panel inv-card" style={{ ["--card" as string]: c.color }} onClick={() => onPick(c.id)} aria-label={`Ver fatura ${c.bank} ${c.name}`}>
-            <span className="inv-top">
-              <CreditCard className="inv-logo" c={{ bank: c.bank, name: "", color: c.color, design: c.design, network: "" }} />
-              <span className={`pill ${c.status === "Paga" ? "green" : c.status === "Aberta" ? "blue" : "amber"}`}>{c.status}</span>
-              <Icon name="right" className="inv-go" />
-            </span>
-            <span className="inv-name">
-              {c.bank} {c.name}
-            </span>
-            <span className="label">
-              {days > 0 ? `fecha em ${days} dia${days === 1 ? "" : "s"}` : days === 0 ? "fecha hoje" : "fechada"} · vence{" "}
-              {String(due.getDate()).padStart(2, "0")} {MONTHS_SHORT[monthNum(month) - 1].toLowerCase()}
-            </span>
-            <span className="label inv-label">Fatura de {mName}</span>
-            <span className="inv-amount">
-              <span className="cur">R$</span> {money(c.invoice)}
-            </span>
-            <span className="label">
-              {count} compra{count === 1 ? "" : "s"}
-            </span>
-            {limit > 0 && (
-              <span className="inv-limit">
-                <span className="inv-limit-row">
-                  <span className="label">Disponível</span>
-                  <b style={{ color: c.freeLimit < 0 ? "var(--red)" : "var(--green)" }}>{brl(c.freeLimit)}</b>
-                </span>
-                <span className="inv-bar">
-                  <i style={{ width: `${used}%` }} />
-                </span>
-                <span className="label">de {brl(limit)}</span>
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /** "10 nov" */
 function shortDay(day: string) {
   const [, mo, d] = day.split("-").map(Number);
@@ -523,10 +406,14 @@ function shareChip(p: ShareValue, contacts: { id: string; name: string }[]) {
 }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** Celular: detalhe da fatura escolhida, com o resumo, as ações e as compras em lista (sem tabela). */
-function MobileInvoiceDetail({
+/** Celular: os cartões do mês num bloco só (escolha, resumo e ações), as próximas faturas numa faixa e as compras em lista. */
+function MobileCards({
   month,
+  cards,
   cur,
+  onPick,
+  onImport,
+  onNewCard,
   all,
   items,
   contact,
@@ -539,7 +426,12 @@ function MobileInvoiceDetail({
   onExport,
 }: {
   month: number;
+  cards: Card[];
+  /** cartão escolhido */
   cur: Card;
+  onPick: (id: string) => void;
+  onImport: () => void;
+  onNewCard: () => void;
   /** todos os lançamentos do cartão no mês (na fatura e fora dela) */
   all: Item[];
   /** os que passam nos filtros de texto e de pessoa */
@@ -559,17 +451,11 @@ function MobileInvoiceDetail({
   const mName = monthLabel(month).split(" ")[0].toLowerCase();
   const filtering = !!contact || query.trim() !== "";
 
-  // de quem é a fatura: sua parte, o que entra na divisão da casa e o que as pessoas de fora devem
-  const receber = cur.items.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0);
-  const casa = cur.items.filter((i) => i.purchase.shared && !i.purchase.contactId).reduce((s, i) => s + i.amount, 0);
-  const sua = cur.items.reduce((s, i) => s + i.amount, 0) - receber - casa;
-  const debtors = [...new Set(cur.items.filter((i) => contactPart(i.purchase, i.amount) > 0).map((i) => i.purchase.contactId))];
-  const debtor = debtors.length === 1 ? contacts.find((c) => c.id === debtors[0]) : undefined;
-  const parts = [
-    { label: "Sua parte", v: sua, c: "var(--blue)" },
-    { label: "Divisão da casa", v: casa, c: "var(--navy)" },
-    { label: debtor ? `A receber de ${firstName(debtor.name)}` : "A receber", v: receber, c: "color-mix(in srgb, var(--blue) 50%, var(--panel))" },
-  ].filter((p) => p.v > 0);
+  const parts = invoiceParts(cur, contacts);
+  const total = cards.reduce((s, c) => s + c.invoice, 0);
+  const days = closingIn(cur.raw, month);
+  const limit = cur.raw.limit;
+  const used = limit > 0 ? Math.max(0, Math.min(100, ((limit - cur.freeLimit) / limit) * 100)) : 0;
 
   /** valor da linha: com o filtro de pessoa, a parte dela; sem filtro, o valor no mês */
   const shown = (i: Item) => (contact ? contactPart(i.purchase, i.amount) : i.amount);
@@ -615,41 +501,56 @@ function MobileInvoiceDetail({
   return (
     <div className="m-only inv-detail">
       <section className="panel card">
-        <div className="inv-top">
-          <CreditCard className="inv-logo" c={{ bank: cur.bank, name: "", color: cur.color, design: cur.design, network: "" }} />
-          <span className={`pill ${cur.status === "Paga" ? "green" : cur.status === "Aberta" ? "blue" : "amber"}`}>{cur.status}</span>
+        <div className="ci-head">
+          <h1 className="card-title">Faturas de {mName}</h1>
+          <b>{brl(total)}</b>
         </div>
-        <h2 className="inv-name">
-          {cur.bank} {cur.name}
-        </h2>
-        <div className="label">
-          fecha dia {cur.raw.closingDay} · vence dia {cur.raw.dueDay}
+        <div className="ci-tiles" role="group" aria-label="Escolher cartão">
+          {cards.map((c) => {
+            const due = dateInMonth(month, c.raw.dueDay);
+            return (
+              <button key={c.id} className={`ci-tile${c.id === cur.id ? " on" : ""}`} aria-pressed={c.id === cur.id} onClick={() => onPick(c.id)}>
+                <span className="ci-tile-top">
+                  <CreditCard className="ci-logo" c={{ bank: c.bank, name: "", color: c.color, design: c.design, network: "" }} />
+                  <span className={`pill ${statusTone(c.status)}`}>{c.status}</span>
+                </span>
+                <span className="ci-tile-name">
+                  {c.bank} {c.name}
+                </span>
+                <b>{brl(c.invoice)}</b>
+                <small>
+                  vence {String(due.getDate()).padStart(2, "0")} {MONTHS_SHORT[monthNum(month) - 1].toLowerCase()}
+                </small>
+              </button>
+            );
+          })}
+          <button className="ci-tile new" onClick={onNewCard}>
+            <Icon name="plus" />
+            Novo cartão
+          </button>
+        </div>
+        <div className="label ci-caption">
+          {cur.bank} {cur.name} · {days > 0 ? `fecha em ${plural(days, "dia", "dias")}` : days === 0 ? "fecha hoje" : "fechada"} · {plural(cur.items.length, "compra", "compras")}
           {owner && owner.userId !== viewerId ? ` · cartão de ${firstName(owner.name)}` : ""}
           {cur.raw.pluggyAccountId ? " · ligado ao banco" : ""}
         </div>
-        <div className="label inv-label">Fatura de {mName}</div>
-        <div className="inv-amount">
-          <span className="cur">R$</span> {money(cur.invoice)}
-        </div>
-        <div className="label">{plural(cur.items.length, "compra na fatura", "compras na fatura")}</div>
         {parts.length > 1 && (
           <>
-            <div className="fi-split" role="img" aria-label={parts.map((p) => `${p.label} ${brl(p.v)}`).join(", ")}>
-              {parts.map((p) => (
-                <i key={p.label} style={{ flex: `${p.v} 1 0`, background: p.c }} />
-              ))}
+            <PartBar parts={parts} />
+            <PartLegend parts={parts} />
+          </>
+        )}
+        {limit > 0 && (
+          <>
+            <div className="ci-limit">
+              <span>Limite disponível</span>
+              <span>
+                <b className={cur.freeLimit < 0 ? "neg" : ""}>{brl(cur.freeLimit)}</b> de {brl(limit)}
+              </span>
             </div>
-            <div className="fi-legend">
-              {parts.map((p) => (
-                <div key={p.label}>
-                  <div className="label">
-                    <span className="fx-dot" style={{ background: p.c }} />
-                    {p.label}
-                  </div>
-                  <b>{brl(p.v)}</b>
-                </div>
-              ))}
-            </div>
+            <span className="ci-limit-bar" role="img" aria-label={`${pct(used)} do limite usado`}>
+              <i style={{ width: `${used}%` }} />
+            </span>
           </>
         )}
         <div className="fi-actions">
@@ -661,7 +562,13 @@ function MobileInvoiceDetail({
             <i>
               <Icon name="check" />
             </i>
-            {cur.paid ? "Fatura paga" : "Marcar como paga"}
+            {cur.paid ? "Fatura paga" : "Marcar paga"}
+          </button>
+          <button className="fi-action" onClick={onImport}>
+            <i>
+              <Icon name="upload" />
+            </i>
+            Importar
           </button>
           <button className="fi-action" disabled={items.length === 0 || exporting} onClick={onExport}>
             <i>
@@ -673,10 +580,30 @@ function MobileInvoiceDetail({
             <i>
               <Icon name="pencil" />
             </i>
-            Editar cartão
+            Editar
           </button>
         </div>
       </section>
+
+      {cur.timeline.length > 1 && (
+        <section className="panel ci-strip" aria-label="Próximas faturas">
+          <h2>Próximas faturas</h2>
+          <div className="ci-months">
+            {cur.timeline.map((u, k) => (
+              <Link
+                key={u.month}
+                href={`/cartoes?card=${cur.id}&m=${monthKey(u.month)}`}
+                className={`ci-month${k === 0 ? " on" : ""}`}
+                aria-current={k === 0 ? "true" : undefined}
+                aria-label={`Fatura de ${monthShortLabel(u.month)}: ${brl(u.total)}`}
+              >
+                {MONTHS_SHORT[u.month % 12]}
+                <span>{money(u.total)}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="panel fi-list">
         <div className="fi-head">
@@ -813,5 +740,131 @@ function ShareSheet({ item, onClose }: { item: Item; onClose: () => void }) {
         </div>
       </div>
     </Modal>
+  );
+}
+const statusTone = (status: string) => (status === "Paga" ? "green" : status === "Aberta" ? "blue" : "amber");
+
+type Part = { label: string; v: number; c: string; sub?: string; tone?: string };
+
+/** De quem é a fatura: sua parte, o que entra na divisão da casa e o que as pessoas de fora devem. */
+function invoiceParts(cur: Card, contacts: { id: string; name: string }[]): Part[] {
+  const receber = cur.items.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0);
+  const casa = cur.items.filter((i) => i.purchase.shared && !i.purchase.contactId).reduce((s, i) => s + i.amount, 0);
+  const sua = cur.items.reduce((s, i) => s + i.amount, 0) - receber - casa;
+  const debtors = [...new Set(cur.items.filter((i) => contactPart(i.purchase, i.amount) > 0).map((i) => i.purchase.contactId))];
+  const debtor = debtors.length === 1 ? contacts.find((c) => c.id === debtors[0]) : undefined;
+  return [
+    { label: "Sua parte", v: sua, c: "var(--blue)" },
+    { label: "Divisão da casa", v: casa, c: "var(--navy)" },
+    { label: debtor ? `A receber de ${firstName(debtor.name)}` : "A receber", v: receber, c: "color-mix(in srgb, var(--blue) 50%, var(--panel))" },
+  ].filter((p) => p.v > 0);
+}
+
+/** Barra única dividida em partes proporcionais ao valor de cada uma. */
+function PartBar({ parts }: { parts: Part[] }) {
+  const shown = parts.filter((p) => p.v > 0);
+  return (
+    <div className={`part-bar${shown.length === 0 ? " empty" : ""}`} role="img" aria-label={parts.map((p) => `${p.label} ${brl(p.v)}`).join(", ")}>
+      {shown.map((p) => (
+        <i key={p.label} style={{ flex: `${p.v} 1 0`, background: p.c }} />
+      ))}
+    </div>
+  );
+}
+
+function PartLegend({ parts }: { parts: Part[] }) {
+  return (
+    <div className="part-legend">
+      {parts.map((p) => (
+        <div key={p.label}>
+          <div className="label">
+            <span className="dot" style={{ background: p.c }} />
+            {p.label}
+          </div>
+          <b style={p.tone ? { color: p.tone } : undefined}>{brl(p.v)}</b>
+          {p.sub && <small>{p.sub}</small>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Web: resumo da fatura escolhida em três cards — o valor, de quem ela é e o limite do cartão numa barra só. */
+function InvoiceStats({ month, cur }: { month: number; cur: Card }) {
+  const { contacts, openForm } = useApp();
+  const mName = monthLabel(month).split(" ")[0].toLowerCase();
+  const days = closingIn(cur.raw, month);
+  const share = (v: number, base: number) => (base > 0 ? pct((v / base) * 100) : "0%");
+
+  const parts = invoiceParts(cur, contacts);
+  const total = parts.reduce((s, p) => s + p.v, 0);
+
+  // fatura atual + parcelas já lançadas nos próximos meses + disponível = limite do cartão
+  const limit = cur.raw.limit;
+  const current = cur.paid ? 0 : cur.invoice;
+  const future = Math.max(0, limit - cur.freeLimit - current);
+  const limitParts: Part[] = [
+    { label: "Fatura atual", v: current, c: "var(--blue)", sub: cur.paid ? "já paga" : `${share(current, limit)} do limite` },
+    { label: "Faturas futuras", v: future, c: "color-mix(in srgb, var(--blue) 50%, var(--panel))", sub: "parcelas já lançadas" },
+    {
+      label: "Disponível",
+      v: cur.freeLimit,
+      c: "var(--green)",
+      sub: `${share(Math.max(0, cur.freeLimit), limit)} do limite`,
+      tone: cur.freeLimit < 0 ? "var(--red)" : "var(--green)",
+    },
+  ];
+
+  return (
+    <div className="inv-stats desk-only">
+      <section className="panel istat">
+        <div className="istat-head">
+          <h2 className="card-title">Fatura de {mName}</h2>
+          <span className={`pill ${statusTone(cur.status)}`}>{cur.status}</span>
+        </div>
+        <div className="istat-amount">
+          <Amount cents={cur.invoice} size="lg" />
+        </div>
+        <div className="label">
+          vence {cur.due} · {days > 0 ? `fecha em ${plural(days, "dia", "dias")}` : days === 0 ? "fecha hoje" : "fechada"}
+        </div>
+      </section>
+
+      <section className="panel istat">
+        <div className="istat-head">
+          <h2 className="card-title">De quem é a fatura</h2>
+        </div>
+        <PartBar parts={parts} />
+        {parts.length > 0 ? (
+          <PartLegend parts={parts.map((p) => ({ ...p, sub: `${share(p.v, total)} da fatura` }))} />
+        ) : (
+          <div className="label">Nenhuma compra nesta fatura.</div>
+        )}
+      </section>
+
+      <section className="panel istat">
+        <div className="istat-head">
+          <h2 className="card-title">Limite do cartão</h2>
+          {limit > 0 && (
+            <span className="label">
+              total <b>{brl(limit)}</b>
+            </span>
+          )}
+        </div>
+        {limit > 0 ? (
+          <>
+            <PartBar parts={limitParts} />
+            <PartLegend parts={limitParts} />
+          </>
+        ) : (
+          <div className="istat-empty">
+            <span className="label">Cadastre o limite do cartão para ver quanto está comprometido e quanto sobra.</span>
+            <button className="btn sm" onClick={() => openForm({ type: "card", initial: cur.raw })}>
+              Editar cartão
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

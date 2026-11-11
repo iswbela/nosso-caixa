@@ -887,29 +887,6 @@ a.plan-card:hover { border-color: var(--blue); }
   .chip { height: 48px; border-radius: 12px; font-size: 15px; }
   .chip.on .dots i { background: #fff; }
 
-  /* Cartões · resumo e uma fatura por cartão */
-  .m-invoices { display: flex; flex-direction: column; gap: 12px; }
-  .inv-summary .illus { transform: none; }
-  .inv-total { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; margin: 14px 0 6px; }
-  .inv-total .cur, .inv-amount .cur { font-size: .6em; color: var(--muted); font-weight: 600; }
-  .inv-summary .label { max-width: 62%; }
-  .inv-summary-actions { display: flex; gap: 8px; margin-top: 16px; }
-  .inv-summary-actions .btn { flex: 1; height: 38px; }
-  .inv-card { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; text-align: left; padding: 18px 18px 18px; border-top: 5px solid var(--card); font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .inv-card:active { background: var(--panel-2); }
-  .inv-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-  .inv-top .pill { margin-left: auto; height: 24px; padding: 0 11px; font-size: 12px; }
-  .inv-go { width: 18px; height: 18px; color: var(--muted); }
-  .ccard.inv-logo { width: 58px; border-radius: 7px; flex: none; }
-  .inv-name { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
-  .inv-label { margin-top: 14px; }
-  .inv-amount { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
-  .inv-limit { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--panel-2); }
-  .inv-limit-row { display: flex; justify-content: space-between; align-items: baseline; }
-  .inv-limit-row b { font-size: 16px; }
-  .inv-bar { display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--green) 35%, var(--panel-3)); overflow: hidden; }
-  .inv-bar i { display: block; height: 100%; background: var(--blue); border-radius: 4px; }
-
   /* Casa · contas da casa */
   .house-bills { display: block; }
   .hb-sub { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; }
@@ -1029,6 +1006,32 @@ a.plan-card:hover { border-color: var(--blue); }
   .topbar .m-month .month-title { font-size: 18px; }
 }
 
+/* ------------------------------------------------------------ barra de partes (de quem é a fatura, limite do cartão) */
+.part-bar { display: flex; gap: 3px; height: 10px; border-radius: 5px; overflow: hidden; }
+.part-bar i { display: block; min-width: 3px; }
+.part-bar.empty { background: var(--panel-3); }
+.part-legend { display: flex; gap: 12px; margin-top: 14px; }
+.part-legend > div { flex: 1; min-width: 0; }
+.part-legend .label { display: flex; align-items: center; gap: 6px; }
+.part-legend .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.part-legend b { display: block; margin-top: 3px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.part-legend small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+
+/* ------------------------------------------------------------ cartões (web): fatura, de quem é e limite */
+.inv-stats { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 16px; }
+.istat { padding: 20px 22px; min-width: 0; }
+.istat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 20px; }
+.istat-head .label b { font-size: 13px; color: var(--text); }
+.istat-amount { margin-top: 12px; }
+.istat-amount + .label { margin-top: 6px; }
+.istat .part-bar { margin-top: 20px; }
+.istat .part-bar + .label { margin-top: 14px; }
+.istat-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: 16px; }
+@media (max-width: 1280px) {
+  .inv-stats { grid-template-columns: 1fr 1fr; }
+  .inv-stats > :last-child { grid-column: 1 / -1; }
+}
+
 /* ------------------------------------------------------------ dividir compra (gaveta aberta pela lista de compras do celular) */
 .share-opts { display: flex; flex-direction: column; gap: 8px; }
 .share-opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px; border: 1.5px solid var(--border-2); border-radius: 14px; background: var(--panel); text-align: left; }
@@ -1043,16 +1046,40 @@ a.plan-card:hover { border-color: var(--blue); }
 @media (max-width: 900px) {
   .inv-detail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-  /* de quem é a fatura */
-  .fi-split { display: flex; gap: 3px; height: 10px; margin-top: 14px; border-radius: 5px; overflow: hidden; }
-  .fi-split i { display: block; min-width: 3px; }
-  .fi-legend { display: flex; gap: 12px; margin-top: 12px; }
-  .fi-legend > div { flex: 1; min-width: 0; }
-  .fi-legend .label { display: flex; align-items: center; gap: 6px; }
-  .fi-legend b { display: block; margin-top: 4px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+  /* cartões do mês: total, um bloco por cartão e o resumo do escolhido */
+  .ci-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .ci-head b { font-size: 17px; font-weight: 700; white-space: nowrap; }
+  .ci-tiles { display: flex; gap: 8px; margin: 14px -18px 0; padding: 0 18px 2px; overflow-x: auto; scrollbar-width: none; }
+  .ci-tile { flex: none; width: 150px; display: flex; flex-direction: column; padding: 12px; border: 1.5px solid var(--border-2); border-radius: 16px; background: var(--panel); text-align: left; -webkit-tap-highlight-color: transparent; }
+  .ci-tile.on { border-color: var(--blue); }
+  .ci-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .ccard.ci-logo { width: 36px; border-radius: 4px; flex: none; box-shadow: none; }
+  .ci-tile .pill { height: 20px; font-size: 11px; }
+  .ci-tile-name { margin-top: 10px; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ci-tile b { font-size: 17px; font-weight: 700; white-space: nowrap; }
+  .ci-tile small { font-size: 12px; color: var(--muted); }
+  .ci-tile.new { width: 104px; align-items: center; justify-content: center; gap: 6px; border-style: dashed; border-color: var(--faint); background: none; color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+  .ci-tile.new svg { width: 20px; height: 20px; }
+  .ci-caption { margin-top: 16px; }
+  .inv-detail .part-bar { margin-top: 10px; }
+  .inv-detail .part-legend { margin-top: 12px; }
+  .ci-limit { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 12.5px; color: var(--muted); }
+  .ci-limit b { color: var(--green); }
+  .ci-limit b.neg { color: var(--red); }
+  .ci-limit-bar { display: block; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--green) 30%, var(--panel-3)); }
+  .ci-limit-bar i { display: block; height: 100%; background: var(--blue); }
+
+  /* próximas faturas numa linha só, rolando para o lado */
+  .ci-strip { display: flex; align-items: center; gap: 12px; padding: 14px 0 14px 16px; overflow: hidden; }
+  .ci-strip h2 { width: 62px; flex: none; font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--muted); }
+  .ci-months { flex: 1; min-width: 0; display: flex; gap: 6px; padding-right: 16px; overflow-x: auto; scrollbar-width: none; }
+  .ci-month { flex: none; width: 76px; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1.5px solid transparent; border-radius: 12px; background: var(--panel-2); font-size: 12px; font-weight: 600; }
+  .ci-month span { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+  .ci-month.on { border-color: var(--blue); background: var(--panel); }
+  .ci-month.on span { color: var(--blue); font-weight: 600; }
 
   /* ações: círculo com ícone e o texto embaixo */
-  .fi-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+  .fi-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
   .fi-action { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-size: 12.5px; font-weight: 500; text-align: center; -webkit-tap-highlight-color: transparent; }
   .fi-action i { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-3); color: var(--text); }
   .fi-action i svg { width: 22px; height: 22px; }
