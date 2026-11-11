@@ -12,7 +12,7 @@ import { CATEGORY_LABEL } from "../Forms";
 import { CreditCard } from "../CreditCard";
 import { Icon } from "../Icons";
 import { Amount, Avatar, CheckCircle, Modal } from "../ui";
-import { CalendarArt, CardArt, HelmetArt, HouseArt, ScalesArt, WalletArt } from "../Illustrations";
+import { CalendarArt, CardArt, HelmetArt, HouseArt, LeatherWalletArt, ScalesArt, WalletArt } from "../Illustrations";
 
 export function Dashboard({ d, slots, extra }: { d: D; slots: DashWidget[]; extra: Partial<Insights> }) {
   const empty = d.saldo.salary === 0 && d.contas.items.length === 0 && d.divisao.total === 0;
@@ -168,7 +168,7 @@ function Onboarding() {
 // ------------------------------------------------------------------ Saldo previsto
 
 function Saldo({ d }: { d: D }) {
-  const { people } = useApp();
+  const { people, toast } = useApp();
   const s = d.saldo;
   const spent = s.casa + s.pessoais + s.dia;
   const base = Math.max(s.salary, spent, 1);
@@ -182,9 +182,21 @@ function Saldo({ d }: { d: D }) {
   const p = (n: number) => pct(Math.round(n));
   return (
     <section className="panel card span-2">
-      <div className="card-title">Saldo previsto</div>
-      <div className="illus" style={{ top: 4, right: 30 }}>
+      <div className="card-title">
+        Saldo previsto
+        <button
+          className="info-dot m-only"
+          onClick={() => toast("Valor estimado após pagar todas as contas do mês: salário menos sua parte da casa, contas pessoais e dia a dia.")}
+          aria-label="O que é o saldo previsto"
+        >
+          i
+        </button>
+      </div>
+      <div className="illus desk-only" style={{ top: 4, right: 30 }}>
         <WalletArt size={124} />
+      </div>
+      <div className="illus m-only saldo-wallet">
+        <LeatherWalletArt size={104} />
       </div>
       <div className="saldo-head">
         <Amount cents={s.sobra} size="xl" />

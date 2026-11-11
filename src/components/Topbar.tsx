@@ -315,10 +315,8 @@ export function Topbar({ user, group }: { user: { id: string; name: string; emai
           )}
         </div>
       </div>
+      <MonthNav className="m-only m-month" />
     </header>
-    <div className="panel m-month m-only">
-      <MonthNav className="" />
-    </div>
     {settings && <SettingsModal onClose={() => setSettings(false)} />}
     </>
   );

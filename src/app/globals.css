@@ -817,14 +817,6 @@ a.plan-card:hover { border-color: var(--blue); }
   .topbar .bell .badge { top: -5px; right: -5px; min-width: 20px; height: 20px; font-size: 10.5px; border-radius: 10px; }
   .menu.down.bell-menu { top: 86px; }
 
-  /* mês em cartão próprio */
-  .m-month { display: block; padding: 14px 12px; }
-  .m-month .month-nav { display: flex; align-items: center; gap: 4px; }
-  .m-month .month-title { font-size: 26px; font-weight: 700; padding-left: 10px; }
-  .m-month .month-title .yr { font-weight: 500; }
-  .m-month .month-title svg { width: 16px; height: 16px; }
-  .m-month .icon-btn svg { width: 18px; height: 18px; }
-
   /* barra de abas flutuante, com o botão + (ou o chat) à direita */
   .tabbar {
     grid-template-columns: repeat(4, 1fr); left: 12px; right: 88px; bottom: calc(12px + env(safe-area-inset-bottom));
@@ -845,7 +837,6 @@ a.plan-card:hover { border-color: var(--blue); }
   .add-options { padding: 6px 16px 18px; }
 }
 @media (max-width: 380px) {
-  .m-month .month-title { font-size: 22px; }
   .tabbar a { font-size: 10px; }
 }
 
@@ -944,4 +935,95 @@ a.plan-card:hover { border-color: var(--blue); }
   .hb-who .avatar { width: 18px; height: 18px; font-size: 9.5px; }
   .hb-day { color: var(--muted); }
   .hb-share { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+}
+
+/* ------------------------------------------------------------ celular: tela Fluxo */
+@media (max-width: 900px) {
+  .flow-m { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .fx-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .flow-m .label:has(> .fx-dot), .fx-legend span { display: flex; align-items: center; gap: 6px; }
+
+  /* resumo dos 12 meses */
+  .fx-total { margin-top: 14px; line-height: 1; }
+  .flow-m .trend { margin-top: 8px; }
+  .fx-bar { display: flex; gap: 3px; height: 12px; margin-top: 18px; border-radius: 6px; }
+  .fx-bar i, .fx-seg i { display: block; min-width: 3px; border-radius: 6px; }
+  .fx-bar.empty, .fx-seg.empty { background: var(--panel-3); }
+  .fx-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .fx-pair b { display: block; margin-top: 4px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+
+  /* gráfico mês a mês */
+  .fx-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .fx-legend { display: flex; gap: 12px; }
+  .fx-cols { display: flex; margin-top: 16px; }
+  .fx-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 2px; border: 0; border-radius: 12px; background: none; -webkit-tap-highlight-color: transparent; }
+  .fx-col.on { background: var(--panel-3); }
+  .fx-bars { width: 100%; height: 116px; display: flex; align-items: flex-end; justify-content: center; gap: 2px; border-bottom: 1px solid var(--border-2); }
+  .fx-bars i { display: block; width: 7px; min-height: 2px; border-radius: 4px 4px 0 0; }
+  .fx-m { width: 100%; height: 20px; line-height: 20px; border-radius: 10px; font-size: 10.5px; font-weight: 500; color: var(--muted); text-align: center; }
+  .fx-col.on .fx-m { background: var(--text); color: var(--panel); font-weight: 700; }
+  .fx-years { display: grid; gap: 6px; margin-top: 6px; }
+  .fx-years span { padding-top: 3px; border-top: 1px solid var(--border-2); font-size: 11px; color: var(--muted); text-align: center; }
+
+  /* detalhe do mês tocado */
+  .fx-detail { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .fx-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .fx-detail-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .fx-detail-head > div:last-child { align-items: flex-end; flex: none; }
+  .fx-detail-head b { font-size: 15px; font-weight: 600; }
+  .fx-detail-head > div:last-child b { font-size: 17px; font-weight: 700; white-space: nowrap; }
+  .fx-seg { display: flex; gap: 3px; height: 10px; margin-top: 12px; border-radius: 5px; }
+  .fx-split { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .fx-split b { display: block; margin-top: 3px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+
+  /* lista de meses */
+  .fx-list { padding: 8px; }
+  .fx-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 12px 4px; }
+  .fx-year { padding: 10px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+  .fx-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 60px; padding: 10px 8px 10px 12px; border: 0; border-radius: 14px; background: none; text-align: left; -webkit-tap-highlight-color: transparent; }
+  .fx-row.on, .fx-row:active { background: var(--panel-3); }
+  .fx-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .fx-row-main b { font-size: 15px; font-weight: 600; }
+  .fx-row-v { flex: none; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .fx-row svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+}
+
+/* ------------------------------------------------------------ celular: topo num card só e card de saldo */
+.info-dot { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600; place-items: center; padding: 0; margin-left: 4px; }
+@media (max-width: 900px) {
+  /* topo: menu, grupo e sino em cima; mês embaixo, no mesmo card */
+  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; padding: 8px 10px 6px 6px; min-height: 0; }
+  .m-menu { width: 38px; height: 38px; }
+  .m-menu svg { width: 20px; height: 20px; }
+  .m-brand { gap: 9px; padding: 3px 4px; }
+  .m-brand .avatar.lg { width: 28px; height: 28px; font-size: 12px; }
+  .m-brand .brand-name { font-size: 14px; }
+  .m-brand .brand-sub { font-size: 11.5px; }
+  .topbar .bell { width: 40px; height: 40px; border-radius: 12px; }
+  .topbar .bell svg { width: 18px; height: 18px; }
+  .topbar .bell .badge { min-width: 18px; height: 18px; font-size: 10px; }
+  .topbar .m-month { display: flex; align-items: center; grid-column: 1 / -1; gap: 2px; padding: 2px 0 0 2px; }
+  .topbar .m-month .icon-btn { width: 34px; height: 34px; color: var(--text-2); }
+  .topbar .m-month .icon-btn svg { width: 17px; height: 17px; }
+  .topbar .m-month .month-title { font-size: 20px; font-weight: 700; padding-left: 8px; }
+  .topbar .m-month .month-title .yr { font-weight: 500; }
+  .topbar .m-month .month-title svg { width: 14px; height: 14px; }
+  .menu.down.bell-menu { top: 64px; }
+
+  /* card de saldo */
+  .info-dot { display: inline-grid; }
+  .card-title:has(.info-dot) { min-height: 26px; }
+  .illus.saldo-wallet { display: block; transform: none; top: 46px !important; right: 14px !important; opacity: 1; }
+  .saldo-head { margin-top: 10px; flex-direction: column; align-items: flex-start; gap: 10px; padding-right: 96px; }
+  .amount.xl { font-size: 44px; }
+  .amount.xl .cur { font-size: 38px; color: #7b818c; }
+  .amount.xl .cents { font-size: 18px; color: var(--muted); }
+  .seg-bar { height: 13px; gap: 3px; margin-top: 22px; border-radius: 999px !important; overflow: hidden; }
+  .seg-bar > div { border-radius: 0; }
+}
+@media (max-width: 380px) {
+  .saldo-head { padding-right: 84px; }
+  .amount.xl { font-size: 40px; }
+  .amount.xl .cur { font-size: 34px; }
+  .topbar .m-month .month-title { font-size: 18px; }
 }

@@ -215,3 +215,70 @@ export function HelmetArt({ size = 90 }: { size?: number }) {
     </svg>
   );
 }
+
+/** Carteira de couro preto com notas de 100 aparecendo (card de saldo no celular). */
+export function LeatherWalletArt({ size = 104 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <linearGradient id="lw-body" x1="0" y1="0" x2="0.35" y2="1">
+          <stop offset="0" stopColor="#34363b" />
+          <stop offset=".55" stopColor="#1a1b1e" />
+          <stop offset="1" stopColor="#0a0a0b" />
+        </linearGradient>
+        <linearGradient id="lw-back" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1f2023" />
+          <stop offset="1" stopColor="#0c0c0d" />
+        </linearGradient>
+        <linearGradient id="lw-strap" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#3a3c41" />
+          <stop offset="1" stopColor="#121315" />
+        </linearGradient>
+        <linearGradient id="lw-bill" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#5fe08f" />
+          <stop offset=".5" stopColor="#2fbf6c" />
+          <stop offset="1" stopColor="#178a49" />
+        </linearGradient>
+        <radialGradient id="lw-snap" cx=".35" cy=".35" r=".8">
+          <stop offset="0" stopColor="#f2f3f5" />
+          <stop offset=".5" stopColor="#a9adb5" />
+          <stop offset="1" stopColor="#5d6168" />
+        </radialGradient>
+        <pattern id="lw-grain" width="4" height="4" patternUnits="userSpaceOnUse">
+          <circle cx="1" cy="1" r=".55" fill="#fff" opacity=".07" />
+          <circle cx="3" cy="3" r=".45" fill="#000" opacity=".25" />
+        </pattern>
+        <filter id="lw-shadow" x="-20%" y="-20%" width="140%" height="150%">
+          <feDropShadow dx="0" dy="7" stdDeviation="5" floodColor="#0b1220" floodOpacity=".3" />
+        </filter>
+      </defs>
+      <g filter="url(#lw-shadow)">
+        {/* parte de trás da carteira */}
+        <rect x="16" y="34" width="86" height="66" rx="11" fill="url(#lw-back)" />
+        {/* notas */}
+        <g transform="rotate(-9 60 36)">
+          <rect x="26" y="16" width="70" height="34" rx="3" fill="url(#lw-bill)" />
+          <rect x="30" y="20" width="62" height="26" rx="2" fill="none" stroke="#c9ffe0" strokeOpacity=".55" />
+          <text x="78" y="31" fontSize="8.5" fontWeight="800" fill="#eafff2" fontFamily="sans-serif">100</text>
+        </g>
+        <g transform="rotate(-3 60 36)">
+          <rect x="22" y="22" width="72" height="34" rx="3" fill="url(#lw-bill)" />
+          <rect x="26" y="26" width="64" height="26" rx="2" fill="none" stroke="#c9ffe0" strokeOpacity=".5" />
+          <circle cx="44" cy="39" r="7" fill="none" stroke="#d6ffe6" strokeOpacity=".6" />
+          <text x="74" y="36" fontSize="8.5" fontWeight="800" fill="#eafff2" fontFamily="sans-serif">100</text>
+        </g>
+        {/* frente */}
+        <path d="M14 46 Q14 40 20 40 L100 40 Q106 40 106 46 L106 96 Q106 104 98 104 L22 104 Q14 104 14 96 Z" fill="url(#lw-body)" />
+        <path d="M14 46 Q14 40 20 40 L100 40 Q106 40 106 46 L106 96 Q106 104 98 104 L22 104 Q14 104 14 96 Z" fill="url(#lw-grain)" />
+        <path d="M19 47 Q19 45 21 45 L99 45 Q101 45 101 47 L101 95 Q101 99 97 99 L23 99 Q19 99 19 95 Z" fill="none" stroke="#6b6f77" strokeOpacity=".55" strokeWidth=".9" strokeDasharray="2.2 1.8" />
+        <path d="M20 41 L100 41" stroke="#fff" strokeOpacity=".2" strokeWidth="1.2" strokeLinecap="round" />
+        {/* alça com botão de pressão */}
+        <path d="M78 58 L110 58 Q116 58 116 64 L116 76 Q116 82 110 82 L78 82 Z" fill="url(#lw-strap)" />
+        <path d="M78 58 L110 58 Q116 58 116 64 L116 76 Q116 82 110 82 L78 82 Z" fill="url(#lw-grain)" />
+        <path d="M80 61.5 L109 61.5 Q112.5 61.5 112.5 65 L112.5 75 Q112.5 78.5 109 78.5 L80 78.5" fill="none" stroke="#7a7e86" strokeOpacity=".55" strokeWidth=".8" strokeDasharray="2 1.6" />
+        <circle cx="103" cy="70" r="5.2" fill="url(#lw-snap)" />
+        <circle cx="103" cy="70" r="2.2" fill="none" stroke="#5d6168" strokeWidth=".8" />
+      </g>
+    </svg>
+  );
+}
