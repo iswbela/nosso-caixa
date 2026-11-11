@@ -6,11 +6,12 @@ import { CreditCard } from "@/components/dashboard/Dashboard";
 import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
-import { Avatar } from "@/components/ui";
+import { Avatar, SearchBox } from "@/components/ui";
 import { PurchaseShare } from "@/components/Share";
 import { brl } from "@/lib/money";
 import { monthLabel, monthShortLabel } from "@/lib/month";
-import type { cardSummary } from "@/lib/finance";
+import { contactPart, type cardSummary } from "@/lib/finance";
+import { matchesQuery } from "@/lib/search";
 
 type Card = ReturnType<typeof cardSummary> & {
   raw: CardData;
@@ -29,12 +30,21 @@ export function CardsView({
   archived: CardData[];
   initialCard?: string;
 }) {
-  const { openForm, person, viewerId, mutate } = useApp();
+  const { openForm, person, viewerId, mutate, contacts } = useApp();
   const [importing, setImporting] = useState(false);
+  const [query, setQuery] = useState("");
+  const [who, setWho] = useState<string | null>(null);
   const [sel, setSel] = useState(initialCard && cards.some((c) => c.id === initialCard) ? initialCard : cards[0]?.id);
   const cur = cards.find((c) => c.id === sel) ?? cards[0];
   const owner = cur ? person(cur.raw.ownerId) : undefined;
   const sharedTotal = cur?.items.filter((i) => i.purchase.shared).reduce((s, i) => s + i.amount, 0) ?? 0;
+  const contact = contacts.find((c) => c.id === who);
+  const contactName = contact?.name.split(" ")[0];
+  const items = (cur?.items ?? []).filter((i) => (!contact || i.purchase.contactId === contact.id) && matchesQuery(i.purchase.description, query));
+  const filtering = !!contact || query.trim() !== "";
+  const itemsTotal = items.reduce((s, i) => s + i.amount, 0);
+  const contactTotal = contact ? items.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0) : 0;
+  const cols = contact ? 6 : 5;
 
   return (
     <>
@@ -135,6 +145,21 @@ export function CardsView({
                   </button>
                 </div>
               </div>
+              <div className="table-filters">
+                <SearchBox value={query} onChange={setQuery} placeholder="Filtrar compras por texto" />
+                {contacts.length > 0 && (
+                  <div className="tabs" role="group" aria-label="Filtrar por pessoa">
+                    <button className={contact ? "" : "on"} aria-pressed={!contact} onClick={() => setWho(null)}>
+                      Todas
+                    </button>
+                    {contacts.map((c) => (
+                      <button key={c.id} className={c.id === contact?.id ? "on" : ""} aria-pressed={c.id === contact?.id} onClick={() => setWho(c.id === who ? null : c.id)}>
+                        Só {c.name.split(" ")[0]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <div className="table-wrap">
                 <table className="table">
                   <thead>
@@ -143,18 +168,25 @@ export function CardsView({
                       <th>Parcela</th>
                       <th>Dividir com</th>
                       <th className="num">Valor no mês</th>
+                      {contact && <th className="num">Parte de {contactName}</th>}
                       <th />
                     </tr>
                   </thead>
                   <tbody>
-                    {cur.items.length === 0 && (
+                    {items.length === 0 && (
                       <tr>
-                        <td colSpan={5}>
-                          <div className="empty">Nenhuma compra nesta fatura.</div>
+                        <td colSpan={cols}>
+                          <div className="empty">
+                            {cur.items.length === 0
+                              ? "Nenhuma compra nesta fatura."
+                              : contact && !query.trim()
+                                ? `Nenhuma compra dividida com ${contactName} nesta fatura.`
+                                : "Nenhuma compra encontrada com esse filtro."}
+                          </div>
                         </td>
                       </tr>
                     )}
-                    {cur.items.map((i) => (
+                    {items.map((i) => (
                       <tr key={i.purchase.id}>
                         <td style={{ fontWeight: 600 }}>{i.purchase.description}</td>
                         <td className="muted">
@@ -163,7 +195,8 @@ export function CardsView({
                         <td>
                           <PurchaseShare purchase={i.purchase} />
                         </td>
-                        <td className="num money">{brl(i.amount)}</td>
+                        <td className={`num ${contact ? "muted" : "money"}`}>{brl(i.amount)}</td>
+                        {contact && <td className="num money">{brl(contactPart(i.purchase, i.amount))}</td>}
                         <td>
                           <div className="row-actions">
                             <button className="icon-btn" aria-label="Editar compra" onClick={() => openForm({ type: "purchase", initial: i.purchase })}>
@@ -176,6 +209,23 @@ export function CardsView({
                   </tbody>
                 </table>
               </div>
+              {filtering && items.length > 0 && (
+                <div className="filter-summary" aria-live="polite">
+                  <span>
+                    {items.length} de {cur.items.length} compras · <b>{brl(itemsTotal)}</b> na fatura
+                  </span>
+                  {contact && (
+                    <>
+                      <span>
+                        {contactName} deve: <b>{brl(contactTotal)}</b>
+                      </span>
+                      <span>
+                        Sua parte nessas compras: <b>{brl(itemsTotal - contactTotal)}</b>
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
             </section>
           )}
         </>

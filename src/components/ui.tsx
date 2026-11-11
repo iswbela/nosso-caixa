@@ -139,3 +139,26 @@ export function CheckCircle({ on, onClick, label }: { on: boolean; onClick: () =
     </button>
   );
 }
+
+/** Campo de busca para filtrar listas e tabelas pelo texto. */
+export function SearchBox({
+  value,
+  onChange,
+  placeholder = "Filtrar por texto",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <label className="search-box">
+      <Icon name="search" />
+      <input className="input" type="search" value={value} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {value && (
+        <button type="button" className="icon-btn" aria-label="Limpar filtro" onClick={() => onChange("")}>
+          <Icon name="x" />
+        </button>
+      )}
+    </label>
+  );
+}

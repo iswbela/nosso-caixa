@@ -6,8 +6,9 @@ import { useApp } from "@/components/AppProvider";
 import type { PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { PurchaseShare, firstName } from "@/components/Share";
-import { Avatar, Field, Modal } from "@/components/ui";
+import { Avatar, Field, Modal, SearchBox } from "@/components/ui";
 import { api } from "@/lib/client";
+import { matchesQuery } from "@/lib/search";
 import { brl } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
 
@@ -98,6 +99,7 @@ function ContactForm({ initial, onClose }: { initial?: ContactItem; onClose: () 
 export function PeopleView({ month, contacts }: { month: number; contacts: ContactItem[] }) {
   const { cards, openForm } = useApp();
   const [form, setForm] = useState<{ initial?: ContactItem } | null>(null);
+  const [queries, setQueries] = useState<Record<string, string>>({});
   const total = contacts.reduce((s, c) => s + c.total, 0);
 
   return (
@@ -131,66 +133,93 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
               <div className="v">{brl(total)}</div>
             </section>
           )}
-          {contacts.map((c, idx) => (
-            <section key={c.id} className="panel" style={{ padding: 16 }}>
-              <div className="contact-head">
-                <Avatar name={c.name} color={COLORS[idx % COLORS.length]} size="lg" />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <b>{c.name}</b>
-                  <div className="label">Divisão padrão: {c.defaultPercent === 100 ? "100% da pessoa" : "meio a meio (50/50)"}</div>
+          {contacts.map((c, idx) => {
+            const query = queries[c.id] ?? "";
+            const items = c.items.filter((i) => matchesQuery(i.purchase.description, query));
+            const filtering = query.trim() !== "";
+            return (
+              <section key={c.id} className="panel" style={{ padding: 16 }}>
+                <div className="contact-head">
+                  <Avatar name={c.name} color={COLORS[idx % COLORS.length]} size="lg" />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <b>{c.name}</b>
+                    <div className="label">Divisão padrão: {c.defaultPercent === 100 ? "100% da pessoa" : "meio a meio (50/50)"}</div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div className="label">{firstName(c.name)} deve neste mês</div>
+                    <b className="money" style={{ fontSize: 18 }}>
+                      {brl(c.total)}
+                    </b>
+                  </div>
+                  <button className="icon-btn" aria-label={`Editar ${c.name}`} onClick={() => setForm({ initial: c })}>
+                    <Icon name="pencil" />
+                  </button>
                 </div>
-                <div style={{ textAlign: "right" }}>
-                  <div className="label">{firstName(c.name)} deve neste mês</div>
-                  <b className="money" style={{ fontSize: 18 }}>
-                    {brl(c.total)}
-                  </b>
-                </div>
-                <button className="icon-btn" aria-label={`Editar ${c.name}`} onClick={() => setForm({ initial: c })}>
-                  <Icon name="pencil" />
-                </button>
-              </div>
-              {c.items.length === 0 ? (
-                <div className="empty">Nenhum gasto dividido com {firstName(c.name)} nas faturas deste mês.</div>
-              ) : (
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead>
-                      <tr>
-                        <th>Gasto</th>
-                        <th>Cartão</th>
-                        <th>Parcela</th>
-                        <th>Divisão</th>
-                        <th className="num">Valor</th>
-                        <th className="num">Parte de {firstName(c.name)}</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {c.items.map((i) => (
-                        <tr key={i.purchase.id}>
-                          <td style={{ fontWeight: 600 }}>{i.purchase.description}</td>
-                          <td className="muted">{cards.find((k) => k.id === i.purchase.cardId)?.label ?? "Cartão arquivado"}</td>
-                          <td className="muted">{i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}</td>
-                          <td>
-                            <PurchaseShare purchase={i.purchase} />
-                          </td>
-                          <td className="num muted">{brl(i.amount)}</td>
-                          <td className="num money">{brl(i.part)}</td>
-                          <td>
-                            <div className="row-actions">
-                              <button className="icon-btn" aria-label={`Editar ${i.purchase.description}`} onClick={() => openForm({ type: "purchase", initial: i.purchase })}>
-                                <Icon name="pencil" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          ))}
+                {c.items.length === 0 ? (
+                  <div className="empty">Nenhum gasto dividido com {firstName(c.name)} nas faturas deste mês.</div>
+                ) : (
+                  <>
+                    <div className="table-filters" style={{ paddingTop: 12 }}>
+                      <SearchBox value={query} onChange={(v) => setQueries((q) => ({ ...q, [c.id]: v }))} placeholder={`Filtrar gastos de ${firstName(c.name)}`} />
+                    </div>
+                    <div className="table-wrap">
+                      <table className="table">
+                        <thead>
+                          <tr>
+                            <th>Gasto</th>
+                            <th>Cartão</th>
+                            <th>Parcela</th>
+                            <th>Divisão</th>
+                            <th className="num">Valor</th>
+                            <th className="num">Parte de {firstName(c.name)}</th>
+                            <th />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {items.length === 0 && (
+                            <tr>
+                              <td colSpan={7}>
+                                <div className="empty">Nenhum gasto encontrado com esse filtro.</div>
+                              </td>
+                            </tr>
+                          )}
+                          {items.map((i) => (
+                            <tr key={i.purchase.id}>
+                              <td style={{ fontWeight: 600 }}>{i.purchase.description}</td>
+                              <td className="muted">{cards.find((k) => k.id === i.purchase.cardId)?.label ?? "Cartão arquivado"}</td>
+                              <td className="muted">{i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}</td>
+                              <td>
+                                <PurchaseShare purchase={i.purchase} />
+                              </td>
+                              <td className="num muted">{brl(i.amount)}</td>
+                              <td className="num money">{brl(i.part)}</td>
+                              <td>
+                                <div className="row-actions">
+                                  <button className="icon-btn" aria-label={`Editar ${i.purchase.description}`} onClick={() => openForm({ type: "purchase", initial: i.purchase })}>
+                                    <Icon name="pencil" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {filtering && items.length > 0 && (
+                      <div className="filter-summary" aria-live="polite">
+                        <span>
+                          {items.length} de {c.items.length} gastos · <b>{brl(items.reduce((s, i) => s + i.amount, 0))}</b> na fatura
+                        </span>
+                        <span>
+                          {firstName(c.name)} deve nesses gastos: <b>{brl(items.reduce((s, i) => s + i.part, 0))}</b>
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+            );
+          })}
         </>
       )}
 

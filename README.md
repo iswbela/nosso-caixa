@@ -18,12 +18,13 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Divisão**: proporcional à renda, partes iguais ou percentuais definidos.
 - **Contas** fixas, avulsas ou por N meses; da casa (divididas) ou pessoais; marcação de paga por mês.
 - **Cartões**: compras à vista, parceladas (até 24x) e assinaturas; cada compra vai para um
-  cartão e pode ser compartilhada com o grupo.
+  cartão e pode ser compartilhada com o grupo. A fatura tem filtro por texto e por pessoa
+  ("Só Maria"), que mostra quanto ela deve e qual é a sua parte nessas compras.
 - **Lançar pelo chat**: botão flutuante em todas as telas. Frases livres, em qualquer ordem:
   `mcdonalds 47 hoje`, `ontem uber 23,90`, `tênis 600 em 3x terça`. Citar uma pessoa cadastrada
   divide o gasto com ela: `mcdonalds 47 hj maria clara` (use `100%` ou `metade` para mudar a divisão).
 - **Pessoas**: cadastro de quem divide gastos com você sem fazer parte do grupo, com divisão padrão
-  (meio a meio ou 100%) e o quanto cada uma deve nas faturas do mês.
+  (meio a meio ou 100%) e o quanto cada uma deve nas faturas do mês, com filtro por texto nos gastos.
 - **Importar fatura** (CSV ou OFX, formato Nubank): prévia com renomear, divisão por gasto e aviso de
   duplicados. Cada importação entra em um cartão e fica no histórico, onde pode ser desfeita e refeita
   sem apagar nada.
