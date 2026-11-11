@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "Card" ADD COLUMN     "design" TEXT NOT NULL DEFAULT '',
+ADD COLUMN     "network" TEXT NOT NULL DEFAULT '',
+ADD COLUMN     "last4" TEXT NOT NULL DEFAULT '';

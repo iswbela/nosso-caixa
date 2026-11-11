@@ -67,6 +67,7 @@ export const POST = handler(async (req: Request) => {
       groupId: ctx.groupId,
       cardId: data.cardId,
       recurring: false,
+      offInvoice: false, // lançamento de controle não é a compra em si: a linha da fatura entra normalmente
       firstMonth: { gte: Math.min(...months) - 1, lte: Math.max(...months) + 1 },
       ...ACTIVE_PURCHASE,
     },

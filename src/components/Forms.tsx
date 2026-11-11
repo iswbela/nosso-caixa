@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
+import { CARD_BANKS, CARD_NETWORKS, NETWORK_LABELS, designKey, findBank, parseDesign } from "@/lib/card-designs";
 import { monthLabel } from "@/lib/month";
 import { useApp } from "./AppProvider";
+import { CreditCard } from "./CreditCard";
 import Link from "next/link";
 import { Field, Modal, MoneyInput, Switch } from "./ui";
 import { ShareSelect } from "./Share";
@@ -36,6 +38,8 @@ export interface PurchaseData {
   shared: boolean;
   contactId: string | null;
   contactPercent: number;
+  /** só controle: não soma na fatura */
+  offInvoice: boolean;
 }
 export interface IncomeData {
   id: string;
@@ -44,6 +48,8 @@ export interface IncomeData {
   amount: number;
   startMonth: number;
   endMonth: number | null;
+  thirteenth?: boolean;
+  thirteenthMode?: "DECEMBER" | "SPLIT";
 }
 export interface CardData {
   id: string;
@@ -51,6 +57,9 @@ export interface CardData {
   bank: string;
   name: string;
   color: string;
+  design?: string;
+  network?: string;
+  last4?: string;
   closingDay: number;
   dueDay: number;
   limit: number;
@@ -311,6 +320,7 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
     shared: initial?.shared ?? false,
     contactId: initial?.contactId ?? null,
     contactPercent: initial?.contactPercent ?? 0,
+    offInvoice: initial?.offInvoice ?? false,
   });
   const { busy, error, run } = useSubmit(onClose);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
@@ -404,6 +414,14 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
             </Link>
           </small>
         </div>
+        {(f.contactId || f.offInvoice) && (
+          <Switch
+            checked={f.offInvoice}
+            onChange={(v) => set("offInvoice", v)}
+            label="Não somar na fatura"
+            hint="Use quando este valor já está dentro de outra compra da fatura (ex.: fatura importada). Continua contando no que a pessoa deve."
+          />
+        )}
       </form>
     </Modal>
   );
@@ -420,6 +438,8 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
     userId: initial?.userId ?? viewerId,
     description: initial?.description ?? "Salário",
     amount: initial?.amount ?? 0,
+    thirteenth: initial?.thirteenth ?? true,
+    thirteenthMode: (initial?.thirteenthMode ?? "DECEMBER") as "DECEMBER" | "SPLIT",
   });
   const [mode, setMode] = useState<Recurrence>(rec.mode);
   const [n, setN] = useState(rec.n);
@@ -428,7 +448,8 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const endMonth = mode === "monthly" ? null : mode === "once" ? start : start + n - 1;
-    const data = { ...f, startMonth: start, endMonth };
+    // renda de um mês só não tem décimo terceiro
+    const data = { ...f, thirteenth: mode !== "once" && f.thirteenth, startMonth: start, endMonth };
     if (editing) run("PATCH", `/api/incomes/${initial!.id}`, data, "Renda atualizada");
     else run("POST", "/api/incomes", data, "Renda adicionada");
   }
@@ -465,6 +486,28 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
           <MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
         </Field>
         <RecurrenceField mode={mode} n={n} start={start} onMode={setMode} onN={setN} />
+        {mode !== "once" && (
+          <>
+            <Switch
+              checked={f.thirteenth}
+              onChange={(v) => setF({ ...f, thirteenth: v })}
+              label="Contempla o décimo terceiro"
+              hint="Soma o 13º nas contas, projeções e gráficos de fim de ano"
+            />
+            {f.thirteenth && (
+              <Field label="Como você recebe o 13º?">
+                <select
+                  className="input"
+                  value={f.thirteenthMode}
+                  onChange={(e) => setF({ ...f, thirteenthMode: e.target.value as "DECEMBER" | "SPLIT" })}
+                >
+                  <option value="DECEMBER">De uma vez, em dezembro (salário em dobro)</option>
+                  <option value="SPLIT">Em duas parcelas: metade em novembro, metade em dezembro</option>
+                </select>
+              </Field>
+            )}
+          </>
+        )}
       </form>
     </Modal>
   );
@@ -475,10 +518,16 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
 function CardForm({ initial, onClose }: { initial?: Partial<CardData>; onClose: () => void }) {
   const { people, viewerId } = useApp();
   const editing = Boolean(initial?.id);
+  const known = parseDesign(initial?.design);
+  // banco do catálogo ("" = outro banco, com nome e cor livres) e a versão escolhida dele
+  const [bankId, setBankId] = useState(known?.bank.id ?? (editing ? "" : CARD_BANKS[0].id));
+  const [versionId, setVersionId] = useState(known?.design.id ?? CARD_BANKS[0].designs[0].id);
   const [f, setF] = useState({
     bank: initial?.bank ?? "",
     name: initial?.name ?? "",
     color: initial?.color ?? CARD_COLORS[0],
+    network: initial?.network ?? "mastercard",
+    last4: initial?.last4 ?? "",
     closingDay: initial?.closingDay ?? 28,
     dueDay: initial?.dueDay ?? 5,
     limit: initial?.limit ?? 0,
@@ -489,10 +538,20 @@ function CardForm({ initial, onClose }: { initial?: Partial<CardData>; onClose: 
   const { busy, error, run } = useSubmit(onClose);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
 
+  const catalogBank = findBank(bankId);
+  const version = catalogBank?.designs.find((v) => v.id === versionId) ?? catalogBank?.designs[0];
+  const data = catalogBank && version ? { ...f, bank: catalogBank.name, color: version.dot, design: designKey(catalogBank.id, version.id) } : { ...f, design: "" };
+
+  function pickBank(id: string) {
+    setBankId(id);
+    const b = findBank(id);
+    if (b) setVersionId(b.designs[0].id);
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (editing) run("PATCH", `/api/cards/${initial!.id}`, f, "Cartão atualizado");
-    else run("POST", "/api/cards", f, "Cartão adicionado");
+    if (editing) run("PATCH", `/api/cards/${initial!.id}`, data, "Cartão atualizado");
+    else run("POST", "/api/cards", data, "Cartão adicionado");
   }
 
   return (
@@ -509,21 +568,70 @@ function CardForm({ initial, onClose }: { initial?: Partial<CardData>; onClose: 
     >
       <form id="nc-form" className="modal-body" onSubmit={submit}>
         {error && <div className="error">{error}</div>}
+        <div className="card-preview">
+          <CreditCard c={{ ...data, bank: data.bank || "Seu banco" }} />
+        </div>
         <div className="field-row">
           <Field label="Banco">
-            <input className="input" autoFocus value={f.bank} onChange={(e) => set("bank", e.target.value)} placeholder="Ex.: Santander" required maxLength={40} />
+            <select className="input" autoFocus value={bankId} onChange={(e) => pickBank(e.target.value)}>
+              {CARD_BANKS.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+              <option value="">Outro banco</option>
+            </select>
           </Field>
-          <Field label="Nome do cartão">
-            <input className="input" value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Ex.: Unique" maxLength={40} />
+          {catalogBank ? (
+            <Field label="Nome do cartão">
+              <input className="input" value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Ex.: Cartão da casa" maxLength={40} />
+            </Field>
+          ) : (
+            <Field label="Nome do banco">
+              <input className="input" value={f.bank} onChange={(e) => set("bank", e.target.value)} placeholder="Ex.: Sicredi" required maxLength={40} />
+            </Field>
+          )}
+        </div>
+        {catalogBank ? (
+          <div className="field">
+            <span>Versão do cartão</span>
+            <div className="versions" role="group" aria-label="Versão do cartão">
+              {catalogBank.designs.map((v) => (
+                <button type="button" key={v.id} className={`version-opt${v.id === version?.id ? " on" : ""}`} aria-pressed={v.id === version?.id} onClick={() => setVersionId(v.id)}>
+                  <i style={{ background: v.bg }} />
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            <Field label="Nome do cartão">
+              <input className="input" value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Ex.: Cartão da casa" maxLength={40} />
+            </Field>
+            <Field label="Cor">
+              <div className="colors">
+                {CARD_COLORS.map((c) => (
+                  <button type="button" key={c} className={f.color === c ? "on" : ""} style={{ background: c }} onClick={() => set("color", c)} aria-label={`Cor ${c}`} />
+                ))}
+              </div>
+            </Field>
+          </>
+        )}
+        <div className="field-row">
+          <Field label="Bandeira">
+            <select className="input" value={f.network} onChange={(e) => set("network", e.target.value)}>
+              {CARD_NETWORKS.map((n) => (
+                <option key={n} value={n}>
+                  {NETWORK_LABELS[n]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Final do cartão" hint="Opcional: os 4 últimos dígitos">
+            <input className="input" inputMode="numeric" value={f.last4} onChange={(e) => set("last4", e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="1234" pattern="\d{4}" maxLength={4} />
           </Field>
         </div>
-        <Field label="Cor">
-          <div className="colors">
-            {CARD_COLORS.map((c) => (
-              <button type="button" key={c} className={f.color === c ? "on" : ""} style={{ background: c }} onClick={() => set("color", c)} aria-label={`Cor ${c}`} />
-            ))}
-          </div>
-        </Field>
         <div className="field-row">
           <Field label="Dia do fechamento">
             <input className="input" type="number" min={1} max={31} value={f.closingDay} onChange={(e) => set("closingDay", Number(e.target.value))} />

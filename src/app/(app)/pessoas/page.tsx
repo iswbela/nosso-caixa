@@ -39,6 +39,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                 shared: i.purchase.shared,
                 contactId: i.purchase.contactId ?? null,
                 contactPercent: i.purchase.contactPercent ?? 0,
+                offInvoice: i.purchase.offInvoice ?? false,
               },
               amount: i.amount,
               part: i.part,

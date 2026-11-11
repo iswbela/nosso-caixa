@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useApp } from "@/components/AppProvider";
-import { CreditCard } from "@/components/dashboard/Dashboard";
+import { CreditCard } from "@/components/CreditCard";
 import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
@@ -10,13 +10,16 @@ import { Avatar, SearchBox } from "@/components/ui";
 import { PurchaseShare } from "@/components/Share";
 import { brl } from "@/lib/money";
 import { monthLabel, monthShortLabel } from "@/lib/month";
-import { contactPart, type cardSummary } from "@/lib/finance";
+import { contactPart, ownCost, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
 
+type Item = { purchase: PurchaseData; amount: number; index: number; total: number };
 type Card = ReturnType<typeof cardSummary> & {
   raw: CardData;
   paid: boolean;
-  items: { purchase: PurchaseData; amount: number; index: number; total: number }[];
+  items: Item[];
+  /** lançamentos de controle: não somam na fatura */
+  offItems: Item[];
 };
 
 export function CardsView({
@@ -40,10 +43,13 @@ export function CardsView({
   const sharedTotal = cur?.items.filter((i) => i.purchase.shared).reduce((s, i) => s + i.amount, 0) ?? 0;
   const contact = contacts.find((c) => c.id === who);
   const contactName = contact?.name.split(" ")[0];
-  const items = (cur?.items ?? []).filter((i) => (!contact || i.purchase.contactId === contact.id) && matchesQuery(i.purchase.description, query));
+  const all = cur ? [...cur.items, ...cur.offItems] : [];
+  const items = all.filter((i) => (!contact || i.purchase.contactId === contact.id) && matchesQuery(i.purchase.description, query));
   const filtering = !!contact || query.trim() !== "";
-  const itemsTotal = items.reduce((s, i) => s + i.amount, 0);
+  const itemsTotal = items.reduce((s, i) => s + (i.purchase.offInvoice ? 0 : i.amount), 0);
   const contactTotal = contact ? items.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0) : 0;
+  const ownTotal = items.reduce((s, i) => s + ownCost(i.purchase, i.amount), 0);
+  const offTotal = (cur?.offItems ?? []).reduce((s, i) => s + i.amount, 0);
   const cols = contact ? 6 : 5;
 
   return (
@@ -83,7 +89,7 @@ export function CardsView({
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 16 }}>
               {cards.map((c) => (
                 <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <CreditCard c={c} selected={c.id === cur?.id} onClick={() => setSel(c.id)} />
+                  <CreditCard className="full" c={c} selected={c.id === cur?.id} onClick={() => setSel(c.id)} />
                   <div className="label" style={{ display: "flex", justifyContent: "space-between" }}>
                     <span>{person(c.raw.ownerId)?.userId === viewerId ? "Seu cartão" : `De ${person(c.raw.ownerId)?.name}`}</span>
                     <b style={{ color: "var(--text)" }}>{brl(c.invoice)}</b>
@@ -177,7 +183,7 @@ export function CardsView({
                       <tr>
                         <td colSpan={cols}>
                           <div className="empty">
-                            {cur.items.length === 0
+                            {all.length === 0
                               ? "Nenhuma compra nesta fatura."
                               : contact && !query.trim()
                                 ? `Nenhuma compra dividida com ${contactName} nesta fatura.`
@@ -188,14 +194,24 @@ export function CardsView({
                     )}
                     {items.map((i) => (
                       <tr key={i.purchase.id}>
-                        <td style={{ fontWeight: 600 }}>{i.purchase.description}</td>
+                        <td style={{ fontWeight: 600 }}>
+                          {i.purchase.description}
+                          {i.purchase.offInvoice && (
+                            <>
+                              {" "}
+                              <span className="pill gray" title="Lançamento de controle: não soma na fatura">
+                                Fora da fatura
+                              </span>
+                            </>
+                          )}
+                        </td>
                         <td className="muted">
                           {i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}
                         </td>
                         <td>
                           <PurchaseShare purchase={i.purchase} />
                         </td>
-                        <td className={`num ${contact ? "muted" : "money"}`}>{brl(i.amount)}</td>
+                        <td className={`num ${contact || i.purchase.offInvoice ? "muted" : "money"}`}>{brl(i.amount)}</td>
                         {contact && <td className="num money">{brl(contactPart(i.purchase, i.amount))}</td>}
                         <td>
                           <div className="row-actions">
@@ -209,10 +225,18 @@ export function CardsView({
                   </tbody>
                 </table>
               </div>
+              {!filtering && cur.offItems.length > 0 && (
+                <div className="filter-summary">
+                  <span>
+                    {cur.offItems.length} {cur.offItems.length === 1 ? "lançamento fora da fatura" : "lançamentos fora da fatura"} (<b>{brl(offTotal)}</b>) não{" "}
+                    {cur.offItems.length === 1 ? "soma" : "somam"} no total de <b>{brl(cur.invoice)}</b>: só {cur.offItems.length === 1 ? "controla" : "controlam"} o que a pessoa deve.
+                  </span>
+                </div>
+              )}
               {filtering && items.length > 0 && (
                 <div className="filter-summary" aria-live="polite">
                   <span>
-                    {items.length} de {cur.items.length} compras · <b>{brl(itemsTotal)}</b> na fatura
+                    {items.length} de {all.length} compras · <b>{brl(itemsTotal)}</b> na fatura
                   </span>
                   {contact && (
                     <>
@@ -220,7 +244,7 @@ export function CardsView({
                         {contactName} deve: <b>{brl(contactTotal)}</b>
                       </span>
                       <span>
-                        Sua parte nessas compras: <b>{brl(itemsTotal - contactTotal)}</b>
+                        Sua parte nessas compras: <b>{brl(ownTotal)}</b>
                       </span>
                     </>
                   )}

@@ -1,14 +1,15 @@
 // Dados dos cards opcionais da visão geral. Regras puras (sem banco), valores em centavos.
-import { balance, contactPart, installmentFor, shareFractions, type GroupData, type PurchaseIn } from "./finance.ts";
+import { balance, installmentFor, ownCost, shareFractions, type GroupData, type PurchaseIn } from "./finance.ts";
 import { isActive } from "./month.ts";
 
 /** Parte de quem está logado em uma parcela/cobrança do cartão (ou null se não lhe diz respeito). */
 function myPart(g: GroupData, viewerId: string, p: PurchaseIn, amount: number, myFr: number): number | null {
   const card = g.cards.find((c) => c.id === p.cardId);
   if (!card) return null;
-  if (p.shared) return Math.round(amount * myFr);
+  if (p.shared && !p.offInvoice) return Math.round(amount * myFr);
   if (card.ownerId !== viewerId) return null;
-  return amount - contactPart(p, amount);
+  // fora da fatura o valor já está em outra compra: aqui só entra (negativa) a parte da pessoa
+  return ownCost(p, amount);
 }
 
 /** Para onde vai o dinheiro de quem está logado no mês `m`. */
@@ -22,11 +23,13 @@ export function categoryBreakdown(g: GroupData, viewerId: string, m: number) {
     if (b.shared) add(b.category, Math.round(b.amount * myFr));
     else if (b.payerId === viewerId) add(b.category, b.amount);
   }
+  let card = 0;
   for (const p of g.purchases) {
     const inst = installmentFor(p, m);
     if (!inst) continue;
-    add("CARTAO", myPart(g, viewerId, p, inst.amount, myFr) ?? 0);
+    card += myPart(g, viewerId, p, inst.amount, myFr) ?? 0;
   }
+  add("CARTAO", card);
   add("DIA", g.members.find((mm) => mm.userId === viewerId)?.dailyBudget ?? 0);
 
   const items = [...by.entries()].map(([key, amount]) => ({ key, amount })).sort((a, b) => b.amount - a.amount);

@@ -36,6 +36,11 @@ enum BillCategory {
   OUTROS
 }
 
+enum ThirteenthMode {
+  DECEMBER // 13º inteiro em dezembro (salário dobrado)
+  SPLIT // metade em novembro e metade em dezembro (1,5x em cada)
+}
+
 enum PaymentKind {
   BILL
   INVOICE
@@ -74,17 +79,17 @@ model Group {
 }
 
 model Membership {
-  id           String   @id @default(cuid())
-  userId       String
-  groupId      String
-  role         Role     @default(MEMBER)
-  color        String   @default("#2563eb")
-  sharePercent Float    @default(0) // usado quando splitMode = CUSTOM
-  dailyBudget  Int      @default(0) // orçamento "dia a dia" mensal, em centavos
+  id             String   @id @default(cuid())
+  userId         String
+  groupId        String
+  role           Role     @default(MEMBER)
+  color          String   @default("#2563eb")
+  sharePercent   Float    @default(0) // usado quando splitMode = CUSTOM
+  dailyBudget    Int      @default(0) // orçamento "dia a dia" mensal, em centavos
   dashboardCards String[] @default(["divisao", "moradia"]) // os dois cards personalizáveis da visão geral
-  createdAt    DateTime @default(now())
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  group        Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group          Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
   @@unique([userId, groupId])
   @@index([groupId])
@@ -104,15 +109,17 @@ model Invite {
 }
 
 model Income {
-  id          String   @id @default(cuid())
-  groupId     String
-  userId      String
-  description String
-  amount      Int
-  startMonth  Int
-  endMonth    Int? // null = recorrente sem fim
-  createdAt   DateTime @default(now())
-  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id             String         @id @default(cuid())
+  groupId        String
+  userId         String
+  description    String
+  amount         Int
+  startMonth     Int
+  endMonth       Int? // null = recorrente sem fim
+  thirteenth     Boolean        @default(false) // contempla o décimo terceiro
+  thirteenthMode ThirteenthMode @default(DECEMBER)
+  createdAt      DateTime       @default(now())
+  group          Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
   @@index([groupId, userId])
 }
@@ -124,6 +131,9 @@ model Card {
   bank       String
   name       String
   color      String            @default("#1f2937")
+  design     String            @default("") // "banco:versao" do catálogo (card-designs.ts); vazio = cor livre
+  network    String            @default("") // bandeira: mastercard, visa, elo, amex
+  last4      String            @default("") // últimos 4 dígitos, só para identificar o cartão
   closingDay Int
   dueDay     Int
   limit      Int
@@ -186,6 +196,7 @@ model CardPurchase {
   shared         Boolean          @default(false) // dividida entre os membros do grupo
   contactId      String? // dividida com uma pessoa de fora do grupo
   contactPercent Int              @default(0) // parte da pessoa: 50 ou 100 (só vale com contactId)
+  offInvoice     Boolean          @default(false) // só controle: não soma na fatura (o valor já está em outra compra dela)
   importId       String? // fatura importada que criou esta compra
   purchasedAt    DateTime         @default(now())
   createdAt      DateTime         @default(now())

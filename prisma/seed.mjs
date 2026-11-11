@@ -62,10 +62,10 @@ async function main() {
   });
 
   const santander = await prisma.card.create({
-    data: { groupId: g.id, ownerId: u1.id, bank: "Santander", name: "Unique", color: "#1f2023", closingDay: 28, dueDay: 5, limit: r(41189.4) },
+    data: { groupId: g.id, ownerId: u1.id, bank: "Santander", name: "Unique", color: "#1f2023", design: "santander:unique", network: "mastercard", closingDay: 28, dueDay: 5, limit: r(41189.4) },
   });
   const itau = await prisma.card.create({
-    data: { groupId: g.id, ownerId: u1.id, bank: "itaú", name: "Cartão da casa", color: "#ec7000", closingDay: 5, dueDay: 12, limit: r(15000), housing: true },
+    data: { groupId: g.id, ownerId: u1.id, bank: "Itaú", name: "Cartão da casa", color: "#ec7000", design: "itau:laranja", network: "mastercard", closingDay: 5, dueDay: 12, limit: r(15000), housing: true },
   });
 
   const buy = (cardId, description, amount, firstMonth, extra = {}) => ({

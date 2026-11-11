@@ -1,6 +1,7 @@
+import { cardSummary, invoiceTotal, offInvoiceItems, ownCost } from "./finance.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocate, installmentFor, dashboard, balance, contactPart, receivables, type GroupData, type PurchaseIn } from "./finance.ts";
+import { allocate, installmentFor, dashboard, balance, contactPart, receivables, incomeOf, shareFractions, type GroupData, type IncomeIn, type PurchaseIn } from "./finance.ts";
 
 const M = 2026 * 12 + 11; // dez/2026
 
@@ -47,6 +48,53 @@ test("divisão proporcional e acerto entre membros", () => {
   assert.equal(d.moradia.mine.amount, 180000);
 });
 
+test("lançamento fora da fatura: não muda a fatura nem o limite, mas conta no que a pessoa deve", () => {
+  const base = { cardId: "c1", installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false };
+  const statement: PurchaseIn[] = [
+    { ...base, id: "s1", description: "Mercado", amount: 30000 },
+    { ...base, id: "s2", description: "Lanche", amount: 4700, contactId: "x", contactPercent: 100 },
+    { ...base, id: "s3", description: "Tênis", amount: 60000, installments: 3 },
+  ];
+  // parte da pessoa dentro do "Mercado" e de uma parcela do "Tênis": só controle
+  const control: PurchaseIn[] = [
+    { ...base, id: "k1", description: "Itens dela no mercado", amount: 6000, contactId: "x", contactPercent: 100, offInvoice: true },
+    { ...base, id: "k2", description: "Meia do tênis", amount: 30000, installments: 3, contactId: "x", contactPercent: 100, offInvoice: true },
+  ];
+  const card = { id: "c1", ownerId: "u1", bank: "Banco", name: "", color: "#000", closingDay: 27, dueDay: 4, limit: 1000000, housing: false, archived: false };
+  const g = (purchases: PurchaseIn[]): GroupData => ({
+    splitMode: "EQUAL",
+    housingTarget: 30,
+    members: [{ userId: "u1", name: "A", color: "#00f", sharePercent: 0, dailyBudget: 0 }],
+    incomes: [{ id: "i1", userId: "u1", description: "Salário", amount: 500000, startMonth: M, endMonth: null }],
+    cards: [card],
+    purchases,
+    bills: [],
+    payments: [],
+    settlements: [],
+  });
+  const all = [...statement, ...control];
+
+  // a fatura continua com o valor da planilha, em todos os meses
+  for (const k of [0, 1, 2]) assert.equal(invoiceTotal("c1", all, M + k), invoiceTotal("c1", statement, M + k));
+  assert.equal(invoiceTotal("c1", all, M), 30000 + 4700 + 20000);
+  assert.deepEqual(offInvoiceItems("c1", all, M).map((i) => i.purchase.id), ["k1", "k2"]);
+
+  const before = cardSummary(card, statement, [], M);
+  const after = cardSummary(card, all, [], M);
+  assert.equal(after.invoice, before.invoice);
+  assert.equal(after.freeLimit, before.freeLimit);
+  assert.equal(dashboard(g(all), "u1", M).contas.total, dashboard(g(statement), "u1", M).contas.total);
+
+  // a pessoa deve o que está na fatura (4700) mais os lançamentos de controle (6000 + parcela de 10000)
+  assert.equal(receivables(all, M).find((r) => r.contactId === "x")?.total, 4700 + 6000 + 10000);
+  assert.equal(receivables(all, M + 1).find((r) => r.contactId === "x")?.total, 10000);
+
+  // e esse valor volta para quem comprou: pesa menos no mês
+  assert.equal(ownCost(control[0], 6000), -6000);
+  assert.equal(balance(g(statement), "u1", M).pessoais, 30000 + 0 + 20000);
+  assert.equal(balance(g(all), "u1", M).pessoais, 30000 + 0 + 20000 - 6000 - 10000);
+});
+
 test("gasto dividido com pessoa de fora: parte dela e saldo de quem comprou", () => {
   const base = { cardId: "c1", installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false };
   const purchases: PurchaseIn[] = [
@@ -77,4 +125,58 @@ test("gasto dividido com pessoa de fora: parte dela e saldo de quem comprou", ()
   };
   // fatura cheia: 4700 + 6000 + 20000 + 1000; pesa no mês só a parte de quem comprou
   assert.equal(balance(g, "u1", M).pessoais, 2350 + 0 + 10000 + 1000);
+});
+
+test("décimo terceiro: salário em dobro em dezembro", () => {
+  const nov = M - 1;
+  const inc: IncomeIn[] = [
+    { id: "i", userId: "u", description: "Salário", amount: 500001, startMonth: M - 12, endMonth: null, thirteenth: true, thirteenthMode: "DECEMBER" },
+  ];
+  assert.equal(incomeOf("u", inc, nov - 1), 500001);
+  assert.equal(incomeOf("u", inc, nov), 500001);
+  assert.equal(incomeOf("u", inc, M), 1000002);
+  assert.equal(incomeOf("u", inc, M + 1), 500001);
+});
+
+test("décimo terceiro: 1,5x em novembro e em dezembro, somando um salário exato", () => {
+  const nov = M - 1;
+  const inc: IncomeIn[] = [
+    { id: "i", userId: "u", description: "Salário", amount: 500001, startMonth: M - 12, endMonth: null, thirteenth: true, thirteenthMode: "SPLIT" },
+  ];
+  assert.equal(incomeOf("u", inc, nov), 500001 + 250000);
+  assert.equal(incomeOf("u", inc, M), 500001 + 250001);
+  assert.equal(incomeOf("u", inc, nov) + incomeOf("u", inc, M), 500001 * 3);
+  assert.equal(incomeOf("u", inc, M + 1), 500001);
+});
+
+test("décimo terceiro desmarcado ou renda inativa não somam nada", () => {
+  const inc: IncomeIn[] = [
+    { id: "a", userId: "u", description: "Freela", amount: 100000, startMonth: M - 12, endMonth: null, thirteenth: false, thirteenthMode: "DECEMBER" },
+    { id: "b", userId: "u", description: "Antigo", amount: 300000, startMonth: M - 24, endMonth: M - 2, thirteenth: true, thirteenthMode: "DECEMBER" },
+  ];
+  assert.equal(incomeOf("u", inc, M), 100000);
+});
+
+test("décimo terceiro entra no saldo e na divisão proporcional", () => {
+  const g: GroupData = {
+    splitMode: "INCOME",
+    housingTarget: 30,
+    members: [
+      { userId: "u1", name: "A", color: "#00f", sharePercent: 0, dailyBudget: 0 },
+      { userId: "u2", name: "B", color: "#f00", sharePercent: 0, dailyBudget: 0 },
+    ],
+    incomes: [
+      { id: "i1", userId: "u1", description: "Salário", amount: 400000, startMonth: M - 12, endMonth: null, thirteenth: true, thirteenthMode: "DECEMBER" },
+      { id: "i2", userId: "u2", description: "Salário", amount: 400000, startMonth: M - 12, endMonth: null },
+    ],
+    cards: [],
+    purchases: [],
+    bills: [],
+    payments: [],
+    settlements: [],
+  };
+  assert.equal(balance(g, "u1", M).salary, 800000);
+  assert.equal(balance(g, "u1", M - 1).salary, 400000);
+  const fr = shareFractions(g, M);
+  assert.ok(Math.abs((fr.get("u1") ?? 0) - 2 / 3) < 1e-9);
 });

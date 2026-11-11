@@ -1,7 +1,9 @@
 // Regras de negócio puras (sem banco). Todos os valores em centavos.
-import { dateInMonth, daysInMonth, isActive, toMonth } from "./month.ts";
+import { dateInMonth, daysInMonth, isActive, monthNum, toMonth } from "./month.ts";
 
 export type SplitModeT = "INCOME" | "EQUAL" | "CUSTOM";
+/** DECEMBER: 13º inteiro em dezembro. SPLIT: metade em novembro, metade em dezembro. */
+export type ThirteenthModeT = "DECEMBER" | "SPLIT";
 
 export interface MemberIn {
   userId: string;
@@ -17,6 +19,9 @@ export interface IncomeIn {
   amount: number;
   startMonth: number;
   endMonth: number | null;
+  /** Contempla o décimo terceiro (ausente = não). */
+  thirteenth?: boolean;
+  thirteenthMode?: ThirteenthModeT;
 }
 export interface CardIn {
   id: string;
@@ -24,6 +29,9 @@ export interface CardIn {
   bank: string;
   name: string;
   color: string;
+  design?: string;
+  network?: string;
+  last4?: string;
   closingDay: number;
   dueDay: number;
   limit: number;
@@ -44,6 +52,11 @@ export interface PurchaseIn {
   contactId?: string | null;
   /** Parte da pessoa, em % (50 ou 100). */
   contactPercent?: number;
+  /**
+   * Lançamento só de controle: o valor já está dentro de outra compra da fatura (ex.: fatura importada),
+   * então não soma na fatura nem no limite. Continua valendo para o que a pessoa deve.
+   */
+  offInvoice?: boolean;
 }
 export interface BillIn {
   id: string;
@@ -132,13 +145,21 @@ export function contactPart(p: Pick<PurchaseIn, "contactId" | "contactPercent">,
   return Math.round((amount * pct) / 100);
 }
 
+/**
+ * Quanto a parcela pesa para o dono do cartão: o valor menos a parte da pessoa.
+ * Fora da fatura o valor já foi contado em outra compra, então só desconta a parte dela.
+ */
+export function ownCost(p: Pick<PurchaseIn, "contactId" | "contactPercent" | "offInvoice">, amount: number): number {
+  return (p.offInvoice ? 0 : amount) - contactPart(p, amount);
+}
+
 export interface Receivable {
   contactId: string;
   total: number;
   items: { purchase: PurchaseIn; amount: number; part: number; index: number; total: number }[];
 }
 
-/** O que cada pessoa de fora deve nas faturas do mês `m`, por compra dividida com ela. */
+/** O que cada pessoa de fora deve no mês `m`, por compra dividida com ela (somando ou não na fatura). */
 export function receivables(purchases: PurchaseIn[], m: number): Receivable[] {
   const by = new Map<string, Receivable>();
   for (const p of purchases) {
@@ -154,10 +175,22 @@ export function receivables(purchases: PurchaseIn[], m: number): Receivable[] {
   return [...by.values()];
 }
 
+/** Compras que compõem a fatura do cartão no mês `m`. Lançamentos fora da fatura não entram. */
 export function invoiceItems(cardId: string, purchases: PurchaseIn[], m: number) {
   const items: { purchase: PurchaseIn; amount: number; index: number; total: number }[] = [];
   for (const p of purchases) {
-    if (p.cardId !== cardId) continue;
+    if (p.cardId !== cardId || p.offInvoice) continue;
+    const inst = installmentFor(p, m);
+    if (inst) items.push({ purchase: p, ...inst });
+  }
+  return items;
+}
+
+/** Lançamentos de controle do cartão no mês `m`: aparecem na lista, mas não somam na fatura. */
+export function offInvoiceItems(cardId: string, purchases: PurchaseIn[], m: number) {
+  const items: { purchase: PurchaseIn; amount: number; index: number; total: number }[] = [];
+  for (const p of purchases) {
+    if (p.cardId !== cardId || !p.offInvoice) continue;
     const inst = installmentFor(p, m);
     if (inst) items.push({ purchase: p, ...inst });
   }
@@ -168,10 +201,31 @@ export function invoiceTotal(cardId: string, purchases: PurchaseIn[], m: number)
   return invoiceItems(cardId, purchases, m).reduce((s, i) => s + i.amount, 0);
 }
 
+/**
+ * Quanto do décimo terceiro da renda `i` cai no mês `m` (0 fora de novembro/dezembro).
+ * Em duas parcelas, a 1ª (novembro) leva a metade arredondada para baixo e a 2ª o resto,
+ * para o 13º somar exatamente um salário.
+ */
+export function thirteenthIn(i: IncomeIn, m: number): number {
+  if (!i.thirteenth || !isActive(m, i.startMonth, i.endMonth)) return 0;
+  const mn = monthNum(m);
+  if (i.thirteenthMode === "SPLIT") {
+    const first = Math.floor(i.amount / 2);
+    if (mn === 11) return first;
+    if (mn === 12) return i.amount - first;
+    return 0;
+  }
+  return mn === 12 ? i.amount : 0;
+}
+
+/** Valor da renda `i` no mês `m`, já com o décimo terceiro quando houver. */
+export function incomeIn(i: IncomeIn, m: number): number {
+  if (!isActive(m, i.startMonth, i.endMonth)) return 0;
+  return i.amount + thirteenthIn(i, m);
+}
+
 export function incomeOf(userId: string, incomes: IncomeIn[], m: number): number {
-  return incomes
-    .filter((i) => i.userId === userId && isActive(m, i.startMonth, i.endMonth))
-    .reduce((s, i) => s + i.amount, 0);
+  return incomes.filter((i) => i.userId === userId).reduce((s, i) => s + incomeIn(i, m), 0);
 }
 
 /** Fração de cada membro nas contas compartilhadas do mês. */
@@ -323,12 +377,11 @@ export function balance(g: GroupData, viewerId: string, m: number) {
     .reduce((s, b) => s + b.amount, 0);
   const personalCard = g.cards
     .filter((c) => c.ownerId === viewerId)
-    .reduce(
-      (s, c) =>
-        // a parte de quem divide a compra comigo volta para mim, então não pesa no meu mês
-        s + invoiceItems(c.id, g.purchases.filter((p) => !p.shared), m).reduce((a, i) => a + i.amount - contactPart(i.purchase, i.amount), 0),
-      0,
-    );
+    .reduce((s, c) => {
+      const own = g.purchases.filter((p) => !p.shared);
+      // a parte de quem divide a compra comigo volta para mim, então não pesa no meu mês
+      return s + [...invoiceItems(c.id, own, m), ...offInvoiceItems(c.id, own, m)].reduce((a, i) => a + ownCost(i.purchase, i.amount), 0);
+    }, 0);
   const pessoais = personalBills + personalCard;
   const dia = viewer?.dailyBudget ?? 0;
   const sobra = salary - casa - pessoais - dia;
@@ -351,7 +404,7 @@ export function cardSummary(c: CardIn, purchases: PurchaseIn[], payments: Paymen
     const isPaid = paid.has(`INVOICE:${c.id}:${m}`);
     let outstanding = 0;
     for (const p of purchases) {
-      if (p.cardId !== c.id) continue;
+      if (p.cardId !== c.id || p.offInvoice) continue;
       if (p.recurring) {
         const inst = installmentFor(p, m);
         if (inst && !isPaid) outstanding += inst.amount;
@@ -369,6 +422,9 @@ export function cardSummary(c: CardIn, purchases: PurchaseIn[], payments: Paymen
       bank: c.bank,
       name: c.name,
       color: c.color,
+      design: c.design ?? "",
+      network: c.network ?? "",
+      last4: c.last4 ?? "",
       invoice,
       status: cardStatus(c, m, isPaid, today),
       due: `${String(due.getDate()).padStart(2, "0")}/${String(due.getMonth() + 1).padStart(2, "0")}`,

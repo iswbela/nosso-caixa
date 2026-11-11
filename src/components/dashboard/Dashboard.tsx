@@ -9,6 +9,7 @@ import { brl, pct } from "@/lib/money";
 import { DASH_WIDGETS, DEFAULT_DASH_CARDS, WIDGET_INFO, type DashWidget } from "@/lib/widgets";
 import { useApp } from "../AppProvider";
 import { CATEGORY_LABEL } from "../Forms";
+import { CreditCard } from "../CreditCard";
 import { Icon } from "../Icons";
 import { Amount, Avatar, CheckCircle, Modal } from "../ui";
 import { CalendarArt, CardArt, HelmetArt, HouseArt, ScalesArt, WalletArt } from "../Illustrations";
@@ -503,9 +504,9 @@ function Cartoes({ d }: { d: D }) {
             </div>
           </div>
           <div className="carousel">
-            <div className="carousel-track" style={{ transform: `translateX(calc(${-i} * (78% + 10px)))`, ["--i" as string]: i } as React.CSSProperties}>
+            <div className="carousel-track" style={{ ["--i" as string]: i } as React.CSSProperties}>
               {cards.map((c, k) => (
-                <CreditCard key={c.id} c={c} onClick={() => setIdx(k)} />
+                <CreditCard key={c.id} c={c} selected={k === i} onClick={() => setIdx(k)} />
               ))}
             </div>
           </div>
@@ -514,44 +515,6 @@ function Cartoes({ d }: { d: D }) {
         </>
       )}
     </section>
-  );
-}
-
-function Chip() {
-  return (
-    <svg className="ccard-chip" viewBox="0 0 34 25" aria-hidden="true">
-      <rect x=".5" y=".5" width="33" height="24" rx="4" fill="#e9e9ea" stroke="#bdbdbf" />
-      <path d="M11 .5v24M23 .5v24M.5 9h10.5M23 9h10.5M.5 16h10.5M23 16h10.5M11 12.5h12" stroke="#a9a9ab" fill="none" />
-    </svg>
-  );
-}
-
-export function CreditCard({ c, onClick, selected }: { c: D["cartoes"][number]; onClick: () => void; selected?: boolean }) {
-  return (
-    <button className="ccard" style={{ background: c.color, outline: selected ? "3px solid var(--blue)" : undefined, outlineOffset: 2 }} onClick={onClick} aria-label={`Cartão ${c.bank} ${c.name}`}>
-      <div className="ccard-top">
-        <span className="ccard-bank">
-          <Icon name="flame" width={13} height={13} />
-          {c.bank}
-        </span>
-        <span className="ccard-status">{c.status}</span>
-      </div>
-      <div className="ccard-mid">
-        <Chip />
-        <span className="ccard-name">{c.name}</span>
-        <Icon name="wifi" width={18} height={18} style={{ transform: "rotate(90deg)", opacity: 0.85 }} />
-      </div>
-      <div className="ccard-bottom">
-        <div>
-          <small>Vence</small>
-          <b>{c.due}</b>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <small>Limite livre</small>
-          <b>{brl(c.freeLimit)}</b>
-        </div>
-      </div>
-    </button>
   );
 }
 
