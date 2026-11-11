@@ -10,14 +10,15 @@ import { Avatar, Field, Modal, SearchBox } from "@/components/ui";
 import { api } from "@/lib/client";
 import { matchesQuery } from "@/lib/search";
 import { brl } from "@/lib/money";
-import { monthLabel } from "@/lib/month";
+import { monthKey, monthLabel } from "@/lib/month";
+import { exportInvoicePdf, slug } from "@/lib/pdf-export";
 
 interface ContactItem {
   id: string;
   name: string;
   defaultPercent: number;
   total: number;
-  items: { purchase: PurchaseData; amount: number; part: number; index: number; total: number }[];
+  items: { purchase: PurchaseData; day: string; amount: number; part: number; index: number; total: number }[];
 }
 
 const COLORS = ["#8b5cf6", "#0891b2", "#db2777", "#65a30d", "#f59e0b", "#2563eb"];
@@ -97,10 +98,41 @@ function ContactForm({ initial, onClose }: { initial?: ContactItem; onClose: () 
 }
 
 export function PeopleView({ month, contacts }: { month: number; contacts: ContactItem[] }) {
-  const { cards, openForm } = useApp();
+  const { cards, openForm, toast } = useApp();
   const [form, setForm] = useState<{ initial?: ContactItem } | null>(null);
   const [queries, setQueries] = useState<Record<string, string>>({});
+  const [exporting, setExporting] = useState<string | null>(null);
   const total = contacts.reduce((s, c) => s + c.total, 0);
+
+  /** Exporta os gastos da pessoa que estão na tabela (respeita o filtro de texto). */
+  async function exportPdf(c: ContactItem, items: ContactItem["items"], query: string) {
+    setExporting(c.id);
+    try {
+      const name = firstName(c.name);
+      await exportInvoicePdf({
+        title: `Gastos de ${c.name}`,
+        subtitle: `Faturas de ${monthLabel(month)}${query.trim() ? ` · filtro "${query.trim()}"` : ""}`,
+        fileName: slug(`gastos ${c.name} ${monthKey(month)}`),
+        partLabel: `Parte de ${name}`,
+        rows: items.map((i) => ({
+          description: i.purchase.description,
+          day: i.day,
+          installment: i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista",
+          amount: i.amount,
+          part: i.part,
+          offInvoice: i.purchase.offInvoice,
+        })),
+        totals: [
+          ["Total na fatura", brl(items.reduce((s, i) => s + (i.purchase.offInvoice ? 0 : i.amount), 0))],
+          [`${name} deve`, brl(items.reduce((s, i) => s + i.part, 0))],
+        ],
+      });
+    } catch {
+      toast("Não foi possível gerar o PDF");
+    } finally {
+      setExporting(null);
+    }
+  }
 
   return (
     <>
@@ -151,6 +183,9 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
                       {brl(c.total)}
                     </b>
                   </div>
+                  <button className="btn sm" disabled={items.length === 0 || exporting === c.id} onClick={() => exportPdf(c, items, query)}>
+                    <Icon name="download" /> {exporting === c.id ? "Gerando…" : "Exportar PDF"}
+                  </button>
                   <button className="icon-btn" aria-label={`Editar ${c.name}`} onClick={() => setForm({ initial: c })}>
                     <Icon name="pencil" />
                   </button>

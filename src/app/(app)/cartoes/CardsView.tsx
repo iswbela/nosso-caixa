@@ -10,7 +10,8 @@ import { InvoiceTimeline } from "@/components/InvoiceTimeline";
 import { Avatar, SearchBox } from "@/components/ui";
 import { PurchaseShare } from "@/components/Share";
 import { brl } from "@/lib/money";
-import { monthLabel, monthShortLabel } from "@/lib/month";
+import { monthKey, monthLabel, monthShortLabel } from "@/lib/month";
+import { exportInvoicePdf, slug } from "@/lib/pdf-export";
 import { contactPart, ownCost, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
 
@@ -36,6 +37,10 @@ function byDay(items: Item[]) {
   }
   return [...groups];
 }
+function installmentLabel(i: Pick<Item, "purchase" | "index" | "total">) {
+  return i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista";
+}
+
 type Card = ReturnType<typeof cardSummary> & {
   raw: CardData & { pluggyAccountId?: string | null };
   paid: boolean;
@@ -56,7 +61,7 @@ export function CardsView({
   archived: CardData[];
   initialCard?: string;
 }) {
-  const { openForm, person, viewerId, mutate, contacts } = useApp();
+  const { openForm, person, viewerId, mutate, contacts, toast } = useApp();
   const [importing, setImporting] = useState(false);
   const [query, setQuery] = useState("");
   const [who, setWho] = useState<string | null>(null);
@@ -75,6 +80,41 @@ export function CardsView({
   const offTotal = (cur?.offItems ?? []).reduce((s, i) => s + i.amount, 0);
   const provisionalCount = (cur?.items ?? []).filter((i) => i.purchase.provisional).length;
   const cols = contact ? 6 : 5;
+  const [exporting, setExporting] = useState(false);
+
+  /** Exporta o que está na tabela: respeita "Todas" / "Só fulano" e o filtro de texto. */
+  async function exportPdf() {
+    if (!cur) return;
+    setExporting(true);
+    try {
+      const name = `${cur.bank} ${cur.name}`;
+      const filters = [contact ? `somente ${contact.name}` : "todas as compras", query.trim() ? `filtro "${query.trim()}"` : ""].filter(Boolean).join(" · ");
+      await exportInvoicePdf({
+        title: `Fatura ${name}`,
+        subtitle: `${monthLabel(month)} · vence ${cur.due} · ${filters}`,
+        fileName: slug(`fatura ${name} ${monthKey(month)}${contact ? ` ${contact.name}` : ""}`),
+        partLabel: contact ? `Parte de ${contactName}` : undefined,
+        rows: items.map((i) => ({
+          description: i.purchase.description,
+          day: i.day,
+          installment: installmentLabel(i),
+          amount: i.amount,
+          part: contact ? contactPart(i.purchase, i.amount) : undefined,
+          offInvoice: i.purchase.offInvoice,
+        })),
+        totals: contact
+          ? [
+              ["Total na fatura", brl(itemsTotal)],
+              [`${contactName} deve`, brl(contactTotal)],
+            ]
+          : [["Total na fatura", brl(itemsTotal)]],
+      });
+    } catch {
+      toast("Não foi possível gerar o PDF");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <>
@@ -178,6 +218,9 @@ export function CardsView({
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
+                  <button className="btn" disabled={items.length === 0 || exporting} onClick={exportPdf}>
+                    <Icon name="download" /> {exporting ? "Gerando…" : "Exportar PDF"}
+                  </button>
                   <button className="btn" onClick={() => openForm({ type: "card", initial: cur.raw })}>
                     <Icon name="pencil" /> Editar cartão
                   </button>
@@ -260,7 +303,7 @@ export function CardsView({
                           )}
                         </td>
                         <td className="muted">
-                          {i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}
+                          {installmentLabel(i)}
                         </td>
                         <td>
                           <PurchaseShare purchase={i.purchase} />

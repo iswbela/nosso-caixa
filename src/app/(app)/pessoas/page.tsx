@@ -5,6 +5,9 @@ import { receivables } from "@/lib/finance";
 import { currentMonth, parseMonthKey } from "@/lib/month";
 import { PeopleView } from "./PeopleView";
 
+/** Dia da compra (AAAA-MM-DD) no fuso de Brasília, igual à tela de cartões. */
+const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const ctx = await requireContext();
   const m = parseMonthKey((await searchParams).m) ?? currentMonth();
@@ -13,6 +16,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
     prisma.contact.findMany({ where: { groupId: ctx.groupId }, orderBy: { name: "asc" } }),
   ]);
   const owed = receivables(data.purchases, m);
+  const today = new Date();
 
   return (
     <PeopleView
@@ -41,6 +45,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                 contactPercent: i.purchase.contactPercent ?? 0,
                 offInvoice: i.purchase.offInvoice ?? false,
               },
+              day: dayKey.format(i.purchase.purchasedAt ?? today),
               amount: i.amount,
               part: i.part,
               index: i.index,
