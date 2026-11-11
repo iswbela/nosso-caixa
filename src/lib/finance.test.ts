@@ -127,26 +127,27 @@ test("gasto dividido com pessoa de fora: parte dela e saldo de quem comprou", ()
   assert.equal(balance(g, "u1", M).pessoais, 2350 + 0 + 10000 + 1000);
 });
 
-test("décimo terceiro: salário em dobro em dezembro", () => {
-  const nov = M - 1;
+test("décimo terceiro recebido em dezembro entra nas contas de janeiro (meses seguem a fatura)", () => {
+  const jan = M + 1;
   const inc: IncomeIn[] = [
     { id: "i", userId: "u", description: "Salário", amount: 500001, startMonth: M - 12, endMonth: null, thirteenth: true, thirteenthMode: "DECEMBER" },
   ];
-  assert.equal(incomeOf("u", inc, nov - 1), 500001);
-  assert.equal(incomeOf("u", inc, nov), 500001);
-  assert.equal(incomeOf("u", inc, M), 1000002);
-  assert.equal(incomeOf("u", inc, M + 1), 500001);
+  assert.equal(incomeOf("u", inc, M - 1), 500001);
+  assert.equal(incomeOf("u", inc, M), 500001);
+  assert.equal(incomeOf("u", inc, jan), 1000002);
+  assert.equal(incomeOf("u", inc, jan + 1), 500001);
 });
 
-test("décimo terceiro: 1,5x em novembro e em dezembro, somando um salário exato", () => {
-  const nov = M - 1;
+test("décimo terceiro em duas parcelas: 1,5x nas contas de dezembro e de janeiro, somando um salário exato", () => {
+  const jan = M + 1;
   const inc: IncomeIn[] = [
     { id: "i", userId: "u", description: "Salário", amount: 500001, startMonth: M - 12, endMonth: null, thirteenth: true, thirteenthMode: "SPLIT" },
   ];
-  assert.equal(incomeOf("u", inc, nov), 500001 + 250000);
-  assert.equal(incomeOf("u", inc, M), 500001 + 250001);
-  assert.equal(incomeOf("u", inc, nov) + incomeOf("u", inc, M), 500001 * 3);
-  assert.equal(incomeOf("u", inc, M + 1), 500001);
+  assert.equal(incomeOf("u", inc, M - 1), 500001);
+  assert.equal(incomeOf("u", inc, M), 500001 + 250000);
+  assert.equal(incomeOf("u", inc, jan), 500001 + 250001);
+  assert.equal(incomeOf("u", inc, M) + incomeOf("u", inc, jan), 500001 * 3);
+  assert.equal(incomeOf("u", inc, jan + 1), 500001);
 });
 
 test("décimo terceiro desmarcado ou renda inativa não somam nada", () => {
@@ -154,7 +155,7 @@ test("décimo terceiro desmarcado ou renda inativa não somam nada", () => {
     { id: "a", userId: "u", description: "Freela", amount: 100000, startMonth: M - 12, endMonth: null, thirteenth: false, thirteenthMode: "DECEMBER" },
     { id: "b", userId: "u", description: "Antigo", amount: 300000, startMonth: M - 24, endMonth: M - 2, thirteenth: true, thirteenthMode: "DECEMBER" },
   ];
-  assert.equal(incomeOf("u", inc, M), 100000);
+  assert.equal(incomeOf("u", inc, M + 1), 100000);
 });
 
 test("décimo terceiro entra no saldo e na divisão proporcional", () => {
@@ -175,8 +176,8 @@ test("décimo terceiro entra no saldo e na divisão proporcional", () => {
     payments: [],
     settlements: [],
   };
-  assert.equal(balance(g, "u1", M).salary, 800000);
-  assert.equal(balance(g, "u1", M - 1).salary, 400000);
-  const fr = shareFractions(g, M);
+  assert.equal(balance(g, "u1", M + 1).salary, 800000);
+  assert.equal(balance(g, "u1", M).salary, 400000);
+  const fr = shareFractions(g, M + 1);
   assert.ok(Math.abs((fr.get("u1") ?? 0) - 2 / 3) < 1e-9);
 });

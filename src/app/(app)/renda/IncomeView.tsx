@@ -87,7 +87,7 @@ export function IncomeView({
                         <span className="label">
                           {" "}
                           · {i.endMonth == null ? `desde ${monthShortLabel(i.startMonth)}` : i.endMonth === i.startMonth ? `só ${monthShortLabel(i.startMonth)}` : `${monthShortLabel(i.startMonth)}–${monthShortLabel(i.endMonth)}`}
-                          {i.thirteenth && (i.thirteenthMode === "SPLIT" ? " · 13º em nov e dez" : " · 13º em dez")}
+                          {i.thirteenth && (i.thirteenthMode === "SPLIT" ? " · 13º nas contas de dez e jan" : " · 13º nas contas de jan")}
                         </span>
                       </span>
                       <span className="money" style={{ textAlign: "right" }}>

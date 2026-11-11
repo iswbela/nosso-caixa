@@ -508,7 +508,7 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
               hint="Soma o 13º nas contas, projeções e gráficos de fim de ano"
             />
             {f.thirteenth && (
-              <Field label="Como você recebe o 13º?">
+              <Field label="Como você recebe o 13º?" hint="Entra nas contas do mês seguinte ao recebimento, como as faturas">
                 <select
                   className="input"
                   value={f.thirteenthMode}

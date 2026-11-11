@@ -2,7 +2,11 @@
 import { dateInMonth, daysInMonth, isActive, monthNum, toMonth } from "./month.ts";
 
 export type SplitModeT = "INCOME" | "EQUAL" | "CUSTOM";
-/** DECEMBER: 13º inteiro em dezembro. SPLIT: metade em novembro, metade em dezembro. */
+/**
+ * Quando a pessoa recebe o 13º. DECEMBER: inteiro em dezembro. SPLIT: metade em novembro, metade em dezembro.
+ * Como os meses do app são nomeados pela fatura (um mês à frente), nas contas ele entra em janeiro
+ * (DECEMBER) ou em dezembro e janeiro (SPLIT).
+ */
 export type ThirteenthModeT = "DECEMBER" | "SPLIT";
 
 export interface MemberIn {
@@ -204,8 +208,10 @@ export function invoiceTotal(cardId: string, purchases: PurchaseIn[], m: number)
 }
 
 /**
- * Quanto do décimo terceiro da renda `i` cai no mês `m` (0 fora de novembro/dezembro).
- * Em duas parcelas, a 1ª (novembro) leva a metade arredondada para baixo e a 2ª o resto,
+ * Quanto do décimo terceiro da renda `i` cai no mês `m` do app (0 fora de dezembro/janeiro).
+ * Os meses do app seguem a fatura, um mês à frente do recebimento: o 13º recebido em novembro
+ * paga as contas de dezembro, e o recebido em dezembro paga as de janeiro.
+ * Em duas parcelas, a 1ª leva a metade arredondada para baixo e a 2ª o resto,
  * para o 13º somar exatamente um salário.
  */
 export function thirteenthIn(i: IncomeIn, m: number): number {
@@ -213,11 +219,11 @@ export function thirteenthIn(i: IncomeIn, m: number): number {
   const mn = monthNum(m);
   if (i.thirteenthMode === "SPLIT") {
     const first = Math.floor(i.amount / 2);
-    if (mn === 11) return first;
-    if (mn === 12) return i.amount - first;
+    if (mn === 12) return first;
+    if (mn === 1) return i.amount - first;
     return 0;
   }
-  return mn === 12 ? i.amount : 0;
+  return mn === 1 ? i.amount : 0;
 }
 
 /** Valor da renda `i` no mês `m`, já com o décimo terceiro quando houver. */
