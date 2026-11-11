@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { CreditCard } from "@/components/CreditCard";
 import type { CardData, PurchaseData } from "@/components/Forms";
@@ -9,8 +9,9 @@ import { ImportStatement } from "@/components/ImportStatement";
 import { InvoiceTimeline } from "@/components/InvoiceTimeline";
 import { Avatar, SearchBox } from "@/components/ui";
 import { PurchaseShare } from "@/components/Share";
-import { brl } from "@/lib/money";
-import { monthKey, monthLabel, monthShortLabel } from "@/lib/month";
+import { brl, money } from "@/lib/money";
+import { MONTHS_SHORT, dateInMonth, monthKey, monthLabel, monthNum, monthShortLabel } from "@/lib/month";
+import { CardArt } from "@/components/Illustrations";
 import { exportInvoicePdf, slug } from "@/lib/pdf-export";
 import { contactPart, ownCost, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
@@ -81,6 +82,7 @@ export function CardsView({
   const provisionalCount = (cur?.items ?? []).filter((i) => i.purchase.provisional).length;
   const cols = contact ? 6 : 5;
   const [exporting, setExporting] = useState(false);
+  const detailRef = useRef<HTMLElement>(null);
 
   /** Exporta o que está na tabela: respeita "Todas" / "Só fulano" e o filtro de texto. */
   async function exportPdf() {
@@ -118,7 +120,19 @@ export function CardsView({
 
   return (
     <>
-      <section className="panel page-head">
+      {cards.length > 0 && (
+        <MobileInvoices
+          month={month}
+          cards={cards}
+          onPick={(id) => {
+            setSel(id);
+            requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+          }}
+          onImport={() => setImporting(true)}
+          onNewCard={() => openForm({ type: "card" })}
+        />
+      )}
+      <section className={`panel page-head${cards.length > 0 ? " desk-only" : ""}`}>
         <div>
           <h1>Cartões</h1>
           <p>Faturas de {monthLabel(month).toLowerCase()}, compras parceladas e assinaturas.</p>
@@ -149,7 +163,7 @@ export function CardsView({
         </section>
       ) : (
         <>
-          <section className="panel" style={{ padding: 20 }}>
+          <section className="panel desk-only" style={{ padding: 20 }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 16 }}>
               {cards.map((c) => (
                 <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -164,7 +178,7 @@ export function CardsView({
           </section>
 
           {cur && (
-            <section className="panel" style={{ padding: 20 }}>
+            <section className="panel" style={{ padding: 20, scrollMarginTop: 96 }} ref={detailRef}>
               <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
                 <div className="section-label" style={{ margin: 0 }}>
                   Próximas faturas
@@ -383,5 +397,96 @@ export function CardsView({
         </section>
       )}
     </>
+  );
+}
+
+/** Dias até o fechamento da fatura do mês `m` (negativo: já fechou). */
+function closingIn(card: { closingDay: number; dueDay: number }, m: number) {
+  const closingMonth = card.closingDay < card.dueDay ? m : m - 1;
+  const closing = dateInMonth(closingMonth, card.closingDay);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((closing.getTime() - today.getTime()) / 86_400_000);
+}
+
+/** Celular: resumo das faturas do mês e um cartão por fatura. Tocar abre o detalhe abaixo. */
+function MobileInvoices({
+  month,
+  cards,
+  onPick,
+  onImport,
+  onNewCard,
+}: {
+  month: number;
+  cards: Card[];
+  onPick: (id: string) => void;
+  onImport: () => void;
+  onNewCard: () => void;
+}) {
+  const total = cards.reduce((s, c) => s + c.invoice, 0);
+  const mName = monthLabel(month).split(" ")[0].toLowerCase();
+  return (
+    <div className="m-only m-invoices">
+      <section className="panel card inv-summary">
+        <div className="card-title">Cartões de crédito</div>
+        <div className="illus" style={{ top: 14, right: 18 }}>
+          <CardArt size={90} />
+        </div>
+        <div className="inv-total">
+          <span className="cur">R$</span> {money(total)}
+        </div>
+        <div className="label">total das faturas que vencem em {mName}</div>
+        <div className="inv-summary-actions">
+          <button className="btn sm" onClick={onImport}>
+            <Icon name="upload" /> Importar fatura
+          </button>
+          <button className="btn sm" onClick={onNewCard}>
+            <Icon name="plus" /> Novo cartão
+          </button>
+        </div>
+      </section>
+      {cards.map((c) => {
+        const days = closingIn(c.raw, month);
+        const due = dateInMonth(month, c.raw.dueDay);
+        const limit = c.raw.limit;
+        const used = limit > 0 ? Math.max(0, Math.min(100, ((limit - c.freeLimit) / limit) * 100)) : 0;
+        const count = c.items.length;
+        return (
+          <button key={c.id} className="panel inv-card" style={{ ["--card" as string]: c.color }} onClick={() => onPick(c.id)} aria-label={`Ver fatura ${c.bank} ${c.name}`}>
+            <span className="inv-top">
+              <CreditCard className="inv-logo" c={{ bank: c.bank, name: "", color: c.color, design: c.design, network: "" }} />
+              <span className={`pill ${c.status === "Paga" ? "green" : c.status === "Aberta" ? "blue" : "amber"}`}>{c.status}</span>
+              <Icon name="right" className="inv-go" />
+            </span>
+            <span className="inv-name">
+              {c.bank} {c.name}
+            </span>
+            <span className="label">
+              {days > 0 ? `fecha em ${days} dia${days === 1 ? "" : "s"}` : days === 0 ? "fecha hoje" : "fechada"} · vence{" "}
+              {String(due.getDate()).padStart(2, "0")} {MONTHS_SHORT[monthNum(month) - 1].toLowerCase()}
+            </span>
+            <span className="label inv-label">Fatura de {mName}</span>
+            <span className="inv-amount">
+              <span className="cur">R$</span> {money(c.invoice)}
+            </span>
+            <span className="label">
+              {count} compra{count === 1 ? "" : "s"}
+            </span>
+            {limit > 0 && (
+              <span className="inv-limit">
+                <span className="inv-limit-row">
+                  <span className="label">Disponível</span>
+                  <b style={{ color: c.freeLimit < 0 ? "var(--red)" : "var(--green)" }}>{brl(c.freeLimit)}</b>
+                </span>
+                <span className="inv-bar">
+                  <i style={{ width: `${used}%` }} />
+                </span>
+                <span className="label">de {brl(limit)}</span>
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }

@@ -848,3 +848,100 @@ a.plan-card:hover { border-color: var(--blue); }
   .m-month .month-title { font-size: 22px; }
   .tabbar a { font-size: 10px; }
 }
+
+/* ------------------------------------------------------------ celular: telas Início, Cartões e Casa */
+@media (max-width: 900px) {
+  .panel { border-radius: 22px; }
+  .card { padding: 20px 18px 18px; }
+  .card-title { font-size: 15.5px; }
+  .card-title .sub { font-size: 13px; }
+  .label { font-size: 12.5px; }
+
+  /* barra de abas mais afastada da borda de baixo */
+  .shell { padding-bottom: calc(124px + env(safe-area-inset-bottom)); }
+  .tabbar { bottom: calc(26px + env(safe-area-inset-bottom)); }
+  .add-fab, .fab { bottom: calc(28px + env(safe-area-inset-bottom)); }
+  .chat-pop { bottom: calc(106px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(110px + env(safe-area-inset-bottom)); }
+
+  /* nada pode alargar a tela: os cartões da grade encolhem até a largura do celular */
+  .dash, .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
+  .dash > *, .grid-2 > *, .grid-3 > * { min-width: 0; }
+
+  /* Início · saldo: legenda em lista e salário em destaque embaixo */
+  .saldo-head { margin-top: 14px; }
+  .amount.xl { font-size: 46px; }
+  .amount.xl .cur { font-size: 34px; color: var(--muted); }
+  .amount.xl .cents { font-size: 18px; }
+  .trend { font-size: 14px; }
+  .seg-bar { margin-top: 20px; height: 10px; gap: 4px; }
+  .seg-bar > div { border-radius: 5px; }
+  .legend { display: flex; flex-direction: column; gap: 0; margin-top: 10px; }
+  .legend > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 15px 0; border-bottom: 1px solid var(--border); }
+  .legend > div:last-child { grid-column: auto; padding-top: 15px; border-top: 0; }
+  .legend .label { font-size: 14px; color: var(--text-2); gap: 8px; min-width: 0; }
+  .legend .dot { width: 8px; height: 8px; flex: none; }
+  .legend .val { margin: 0; font-size: 14.5px; font-weight: 600; gap: 0; }
+  .legend .val small { display: inline-block; min-width: 42px; text-align: right; font-size: 12px; color: var(--muted); }
+  .legend > .legend-salary { order: 9; justify-content: flex-start; gap: 12px; margin-top: 10px; padding: 14px 16px; border: 0; border-radius: 14px; background: var(--panel-2); }
+  .legend > .legend-salary .label { font-size: 13.5px; color: var(--muted); }
+  .legend > .legend-salary .val { flex: 1; font-size: 15px; font-weight: 700; justify-content: space-between; }
+  .legend > .legend-salary .val a svg { width: 15px; height: 15px; }
+  .legend > div:last-child { border-bottom: 0; }
+
+  /* Início · contas a pagar */
+  .amount.md { font-size: 30px; }
+  .amount.md .cur { font-size: 20px; color: var(--muted); }
+  .amount.md .cents { font-size: 15px; }
+  .chip { height: 48px; border-radius: 12px; font-size: 15px; }
+  .chip.on .dots i { background: #fff; }
+
+  /* Cartões · resumo e uma fatura por cartão */
+  .m-invoices { display: flex; flex-direction: column; gap: 12px; }
+  .inv-summary .illus { transform: none; }
+  .inv-total { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; margin: 14px 0 6px; }
+  .inv-total .cur, .inv-amount .cur { font-size: .6em; color: var(--muted); font-weight: 600; }
+  .inv-summary .label { max-width: 62%; }
+  .inv-summary-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .inv-summary-actions .btn { flex: 1; height: 38px; }
+  .inv-card { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; text-align: left; padding: 18px 18px 18px; border-top: 5px solid var(--card); font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .inv-card:active { background: var(--panel-2); }
+  .inv-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .inv-top .pill { margin-left: auto; height: 24px; padding: 0 11px; font-size: 12px; }
+  .inv-go { width: 18px; height: 18px; color: var(--muted); }
+  .ccard.inv-logo { width: 58px; border-radius: 7px; flex: none; }
+  .inv-name { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+  .inv-label { margin-top: 14px; }
+  .inv-amount { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+  .inv-limit { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--panel-2); }
+  .inv-limit-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .inv-limit-row b { font-size: 16px; }
+  .inv-bar { display: block; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--green) 35%, var(--panel-3)); overflow: hidden; }
+  .inv-bar i { display: block; height: 100%; background: var(--blue); border-radius: 4px; }
+
+  /* Casa · contas da casa */
+  .house-bills { display: block; }
+  .hb-sub { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; }
+  .hb-info { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600; display: grid; place-items: center; padding: 0; }
+  .hb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 16px; padding: 4px; border-radius: 14px; background: var(--panel-3); }
+  .hb-tabs button { height: 40px; border: 0; border-radius: 11px; background: none; color: var(--text-2); font-size: 14px; font-weight: 500; }
+  .hb-tabs button.on { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(16, 24, 40, .1); }
+  .hb-edit { margin-top: 12px; height: 40px; padding: 0 16px; font-size: 14px; font-weight: 600; }
+  .hb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 20px 0 4px; font-size: 13.5px; color: var(--muted); }
+  .hb-head > span:first-child { font-weight: 600; color: var(--text-2); }
+  .hb-head b { color: var(--text); }
+  .hb-row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .hb-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .hb-row .check-circle { width: 26px; height: 26px; flex: none; }
+  .hb-row.paid .hb-title, .hb-row.paid .hb-amount { color: var(--muted); text-decoration: line-through; }
+  .hb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .hb-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+  .hb-title { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .hb-amount { font-size: 16px; font-weight: 700; white-space: nowrap; }
+  .hb-amount .cur { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .hb-amount.est { color: #c2410c; }
+  .hb-who { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); white-space: nowrap; min-width: 0; }
+  .hb-who .avatar { width: 18px; height: 18px; font-size: 9.5px; }
+  .hb-day { color: var(--muted); }
+  .hb-share { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+}

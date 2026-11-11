@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui";
 import { api } from "@/lib/client";
 import { brl, pct } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
+import { HouseBills, type HouseBill } from "./HouseBills";
 
 const COLORS = ["#2563eb", "#f43f5e", "#16a34a", "#f59e0b", "#8b5cf6", "#0891b2", "#db2777", "#65a30d"];
 
@@ -24,8 +25,12 @@ export function HouseView({
   group,
   members,
   division,
+  bills,
+  splitMode,
 }: {
   month: number;
+  bills: HouseBill[];
+  splitMode: "INCOME" | "EQUAL" | "CUSTOM";
   group: { name: string; housingTarget: number };
   members: Member[];
   division: {
@@ -61,7 +66,8 @@ export function HouseView({
 
   return (
     <>
-      <section className="panel page-head">
+      <HouseBills month={month} bills={bills} splitMode={splitMode} members={members.length} />
+      <section className="panel page-head desk-only">
         <div>
           <h1>Nossa casa</h1>
           <p>Pessoas do grupo, convites e o acerto de contas de {monthLabel(month).toLowerCase()}.</p>

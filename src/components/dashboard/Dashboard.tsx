@@ -198,7 +198,7 @@ function Saldo({ d }: { d: D }) {
                 ? `${brl(-s.sobra)} acima do salário`
                 : `${p(s.pct.sobra)} do salário livre`}
           </div>
-          <div className="label" style={{ marginTop: 3 }}>
+          <div className="label m-hide" style={{ marginTop: 3 }}>
             valor estimado após pagar todas as contas
           </div>
         </div>
@@ -209,7 +209,7 @@ function Saldo({ d }: { d: D }) {
         )}
       </div>
       <div className="legend">
-        <div>
+        <div className="legend-salary">
           <div className="label">Salário</div>
           <div className="val">
             {brl(s.salary)}
@@ -224,7 +224,8 @@ function Saldo({ d }: { d: D }) {
             {people.length === 2 ? "Sua metade da casa" : "Sua parte da casa"}
           </div>
           <div className="val">
-            − {brl(s.casa)} <small>· {p(s.pct.casa)}</small>
+            <span className="m-hide">− </span>
+            {brl(s.casa)} <small><span className="m-hide">· </span>{p(s.pct.casa)}</small>
           </div>
         </div>
         <div>
@@ -233,7 +234,8 @@ function Saldo({ d }: { d: D }) {
             Contas pessoais
           </div>
           <div className="val">
-            − {brl(s.pessoais)} <small>· {p(s.pct.pessoais)}</small>
+            <span className="m-hide">− </span>
+            {brl(s.pessoais)} <small><span className="m-hide">· </span>{p(s.pct.pessoais)}</small>
           </div>
         </div>
         <div>
@@ -242,15 +244,17 @@ function Saldo({ d }: { d: D }) {
             Dia a dia
           </div>
           <div className="val">
-            − {brl(s.dia)} <small>· {p(s.pct.dia)}</small>
+            <span className="m-hide">− </span>
+            {brl(s.dia)} <small><span className="m-hide">· </span>{p(s.pct.dia)}</small>
           </div>
         </div>
         <div>
           <div className="label" style={{ color: "var(--text)", fontWeight: 600 }}>
-            <span className="dot" style={{ background: "var(--green)" }} />= Sobra
+            <span className="dot" style={{ background: "var(--green)" }} />
+            <span className="m-hide">= </span>Sobra
           </div>
           <div className="val" style={{ color: neg ? "var(--red)" : "var(--green)" }}>
-            {brl(s.sobra)} <small>· {p(s.pct.sobra)}</small>
+            {brl(s.sobra)} <small><span className="m-hide">· </span>{p(s.pct.sobra)}</small>
           </div>
         </div>
       </div>
