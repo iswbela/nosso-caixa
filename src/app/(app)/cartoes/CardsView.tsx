@@ -7,6 +7,7 @@ import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
 import { Avatar } from "@/components/ui";
+import { PurchaseShare } from "@/components/Share";
 import { brl } from "@/lib/money";
 import { monthLabel, monthShortLabel } from "@/lib/month";
 import type { cardSummary } from "@/lib/finance";
@@ -140,7 +141,7 @@ export function CardsView({
                     <tr>
                       <th>Compra</th>
                       <th>Parcela</th>
-                      <th>Tipo</th>
+                      <th>Dividir com</th>
                       <th className="num">Valor no mês</th>
                       <th />
                     </tr>
@@ -159,7 +160,9 @@ export function CardsView({
                         <td className="muted">
                           {i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}
                         </td>
-                        <td>{i.purchase.shared ? <span className="pill blue">Compartilhada</span> : <span className="pill gray">Pessoal</span>}</td>
+                        <td>
+                          <PurchaseShare purchase={i.purchase} />
+                        </td>
                         <td className="num money">{brl(i.amount)}</td>
                         <td>
                           <div className="row-actions">

@@ -20,11 +20,19 @@ export interface CardLite {
   dueDay: number;
 }
 
+/** Pessoa de fora do grupo com quem se divide gastos. */
+export interface ContactLite {
+  id: string;
+  name: string;
+  defaultPercent: number;
+}
+
 interface Ctx {
   viewerId: string;
   isOwner: boolean;
   people: PersonLite[];
   cards: CardLite[];
+  contacts: ContactLite[];
   month: number;
   setMonth: (m: number) => void;
   person: (id: string) => PersonLite | undefined;
@@ -47,12 +55,14 @@ export function AppProvider({
   isOwner,
   people,
   cards,
+  contacts,
   children,
 }: {
   viewerId: string;
   isOwner: boolean;
   people: PersonLite[];
   cards: CardLite[];
+  contacts: ContactLite[];
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -99,6 +109,7 @@ export function AppProvider({
       isOwner,
       people,
       cards,
+      contacts,
       month,
       setMonth,
       person: (id) => people.find((p) => p.userId === id),
@@ -106,7 +117,7 @@ export function AppProvider({
       toast,
       mutate,
     }),
-    [viewerId, isOwner, people, cards, month, setMonth, toast, mutate],
+    [viewerId, isOwner, people, cards, contacts, month, setMonth, toast, mutate],
   );
 
   return (

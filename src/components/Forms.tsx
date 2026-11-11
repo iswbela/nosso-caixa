@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { monthLabel } from "@/lib/month";
 import { useApp } from "./AppProvider";
+import Link from "next/link";
 import { Field, Modal, MoneyInput, Switch } from "./ui";
+import { ShareSelect } from "./Share";
 
 export interface BillData {
   id: string;
@@ -32,6 +34,8 @@ export interface PurchaseData {
   recurring: boolean;
   endMonth: number | null;
   shared: boolean;
+  contactId: string | null;
+  contactPercent: number;
 }
 export interface IncomeData {
   id: string;
@@ -295,7 +299,7 @@ function BillForm({ initial, onClose }: { initial?: Partial<BillData>; onClose: 
 // ---------------------------------------------------------------- Compra no cartão
 
 function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; onClose: () => void }) {
-  const { cards, month, people, openForm } = useApp();
+  const { cards, month, openForm } = useApp();
   const editing = Boolean(initial?.id);
   const [f, setF] = useState({
     cardId: initial?.cardId ?? cards[0]?.id ?? "",
@@ -305,9 +309,13 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
     firstMonth: initial?.firstMonth ?? month,
     recurring: initial?.recurring ?? false,
     shared: initial?.shared ?? false,
+    contactId: initial?.contactId ?? null,
+    contactPercent: initial?.contactPercent ?? 0,
   });
   const { busy, error, run } = useSubmit(onClose);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  // faturas ao redor do mês atual, mais a da própria compra (pode ser antiga)
+  const invoiceOptions = [...new Set([f.firstMonth, month - 1, month, month + 1, month + 2])].sort((a, b) => a - b);
 
   if (cards.length === 0) {
     return (
@@ -326,8 +334,9 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (editing) run("PATCH", `/api/purchases/${initial!.id}`, f, "Compra atualizada");
-    else run("POST", "/api/purchases", f, "Compra adicionada");
+    const data = { ...f, contactPercent: f.contactId ? f.contactPercent : undefined };
+    if (editing) run("PATCH", `/api/purchases/${initial!.id}`, data, "Compra atualizada");
+    else run("POST", "/api/purchases", data, "Compra adicionada");
   }
 
   const per = f.installments > 1 ? Math.floor(f.amount / f.installments) : f.amount;
@@ -374,17 +383,27 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
         </div>
         <Field label="Fatura da primeira parcela">
           <select className="input" value={f.firstMonth} onChange={(e) => set("firstMonth", Number(e.target.value))}>
-            {[-1, 0, 1, 2].map((k) => (
-              <option key={k} value={month + k}>
-                {monthLabel(month + k)}
+            {invoiceOptions.map((m) => (
+              <option key={m} value={m}>
+                {monthLabel(m)}
               </option>
             ))}
           </select>
         </Field>
         <Switch checked={f.recurring} onChange={(v) => set("recurring", v)} label="Assinatura (cobra todo mês)" hint="Streaming, academia, apps…" />
-        {people.length > 1 && (
-          <Switch checked={f.shared} onChange={(v) => set("shared", v)} label="Compra compartilhada" hint="Entra na divisão da casa entre todas as pessoas" />
-        )}
+        <div className="field">
+          <span>Dividir a compra</span>
+          <ShareSelect
+            value={{ shared: f.shared, contactId: f.contactId, contactPercent: f.contactPercent }}
+            onChange={(v) => setF((s) => ({ ...s, ...v }))}
+          />
+          <small>
+            Meio a meio: cada um paga metade. 100%: a compra é toda da outra pessoa.{" "}
+            <Link href="/pessoas" onClick={onClose} style={{ color: "var(--blue)", fontWeight: 600 }}>
+              Cadastrar pessoas
+            </Link>
+          </small>
+        </div>
       </form>
     </Modal>
   );

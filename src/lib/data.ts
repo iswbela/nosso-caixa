@@ -2,6 +2,9 @@ import "server-only";
 import { prisma } from "./db";
 import type { GroupData } from "./finance";
 
+/** Compras que contam: as de faturas importadas e depois desfeitas ficam de fora. */
+export const ACTIVE_PURCHASE = { OR: [{ importId: null }, { import: { undoneAt: null } }] };
+
 /** Carrega os dados do grupo necessários para calcular o mês `m` (e alguns meses ao redor). */
 export async function loadGroup(groupId: string, m: number) {
   const window = { gte: m - 72 };
@@ -15,7 +18,7 @@ export async function loadGroup(groupId: string, m: number) {
     prisma.income.findMany({ where: { groupId }, orderBy: { createdAt: "asc" } }),
     prisma.card.findMany({ where: { groupId }, orderBy: { createdAt: "asc" } }),
     prisma.cardPurchase.findMany({
-      where: { groupId, OR: [{ recurring: true }, { firstMonth: window }] },
+      where: { groupId, AND: [ACTIVE_PURCHASE, { OR: [{ recurring: true }, { firstMonth: window }] }] },
       orderBy: { purchasedAt: "desc" },
     }),
     prisma.bill.findMany({ where: { groupId }, orderBy: [{ dueDay: "asc" }, { amount: "desc" }] }),

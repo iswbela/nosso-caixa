@@ -10,12 +10,15 @@ import { useApp } from "./AppProvider";
 
 const MENU = [
   { href: "/", label: "Visão geral", icon: "grid" },
-  { href: "/lancar", label: "Lançar gastos", icon: "chat" },
   { href: "/fluxo", label: "Fluxo de caixa", icon: "flow" },
   { href: "/cartoes", label: "Cartões", icon: "card" },
+  { href: "/importar", label: "Importar fatura", icon: "upload" },
+  { href: "/pessoas", label: "Pessoas", icon: "users" },
   { href: "/casa", label: "Nossa casa", icon: "building" },
   { href: "/reserva", label: "Nossa reserva", icon: "safe" },
 ];
+const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "";
+
 const SETTINGS = [
   { href: "/renda", label: "Nossa renda", icon: "wallet" },
   { href: "/contas", label: "Contas da casa", icon: "home" },
@@ -94,8 +97,11 @@ export function Sidebar({
   };
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const SHORT: Record<string, string> = { "/lancar": "Lançar", "/fluxo": "Fluxo", "/casa": "Casa" };
-  const TABS = MENU.slice(0, 4).map((i) => ({ ...i, label: SHORT[i.href] ?? i.label }));
+  // Celular: quatro abas fixas; o resto do menu fica em "Mais".
+  const SHORT: Record<string, string> = { "/fluxo": "Fluxo", "/casa": "Casa" };
+  const TAB_HREFS = ["/", "/fluxo", "/cartoes", "/casa"];
+  const TABS = MENU.filter((i) => TAB_HREFS.includes(i.href)).map((i) => ({ ...i, label: SHORT[i.href] ?? i.label }));
+  const REST = [...MENU.filter((i) => !TAB_HREFS.includes(i.href)), ...SETTINGS];
   const moreActive = !TABS.some((t) => isActive(t.href));
 
   return (
@@ -178,6 +184,7 @@ export function Sidebar({
             </div>
           )}
         </div>
+        <div className="version">Nosso Caixa v{APP_VERSION}</div>
       </div>
     </aside>
 
@@ -208,7 +215,7 @@ export function Sidebar({
             </div>
           </div>
           <nav className="nav" onClick={() => setMore(false)}>
-            {[...MENU.slice(4), ...SETTINGS].map((i) => (
+            {REST.map((i) => (
               <Link key={i.href} href={i.href + q} className={isActive(i.href) ? "active" : ""}>
                 <Icon name={i.icon} />
                 {i.label}
@@ -251,6 +258,7 @@ export function Sidebar({
               <Icon name="logout" /> Sair
             </button>
           </nav>
+          <div className="version">Nosso Caixa v{APP_VERSION}</div>
         </div>
       </div>
     )}

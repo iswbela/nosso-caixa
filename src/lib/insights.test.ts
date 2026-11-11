@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { GroupData } from "./finance.ts";
+import { categoryBreakdown, commitments, outlook } from "./insights.ts";
+import { dashCards } from "./widgets.ts";
+
+const M = 2026 * 12 + 11; // dez/2026
+
+// Pessoa que mora sozinha: sem contas compartilhadas, um cartão com assinatura e uma compra parcelada.
+const solo: GroupData = {
+  splitMode: "INCOME",
+  housingTarget: 30,
+  members: [{ userId: "u1", name: "A", color: "#00f", sharePercent: 0, dailyBudget: 40000 }],
+  incomes: [{ id: "i1", userId: "u1", description: "Salário", amount: 500000, startMonth: M, endMonth: null }],
+  cards: [{ id: "c1", ownerId: "u1", bank: "Nu", name: "", color: "#000", closingDay: 1, dueDay: 10, limit: 1000000, housing: false, archived: false }],
+  purchases: [
+    { id: "p1", cardId: "c1", description: "Streaming", amount: 4000, installments: 1, firstMonth: M - 3, recurring: true, endMonth: null, shared: false },
+    { id: "p2", cardId: "c1", description: "Notebook", amount: 300000, installments: 3, firstMonth: M, recurring: false, endMonth: null, shared: false },
+  ],
+  bills: [
+    { id: "b1", payerId: "u1", title: "Academia", amount: 10000, dueDay: 10, category: "SAUDE", shared: false, housing: false, estimated: false, icon: "heart", note: null, startMonth: M, endMonth: null },
+  ],
+  payments: [],
+  settlements: [],
+};
+
+test("gastos por categoria somam contas, cartões e dia a dia", () => {
+  const c = categoryBreakdown(solo, "u1", M);
+  const by = Object.fromEntries(c.items.map((i) => [i.key, i.amount]));
+  assert.deepEqual(by, { CARTAO: 104000, DIA: 40000, SAUDE: 10000 });
+  assert.equal(c.total, 154000);
+  assert.equal(c.items[0].key, "CARTAO");
+});
+
+test("assinaturas e parcelas em aberto", () => {
+  const v = commitments(solo, "u1", M);
+  assert.equal(v.subscriptionsTotal, 4000);
+  assert.equal(v.installmentsTotal, 100000);
+  assert.equal(v.installments[0].lastMonth, M + 2);
+  assert.equal(v.remaining, 200000);
+  assert.equal(commitments(solo, "u1", M + 2).remaining, 0);
+});
+
+test("próximos meses acompanham o fim das parcelas", () => {
+  const o = outlook(solo, "u1", M, 4);
+  assert.deepEqual(
+    o.map((r) => r.sobra),
+    [500000 - 154000, 500000 - 154000, 500000 - 154000, 500000 - 54000],
+  );
+});
+
+test("preferência de cards inválida volta ao padrão", () => {
+  assert.deepEqual(dashCards(undefined), ["divisao", "moradia"]);
+  assert.deepEqual(dashCards(["reserva", "xpto"]), ["reserva", "moradia"]);
+});

@@ -12,6 +12,9 @@ export const PATCH = handler(async (req: Request, { params }: P) => {
   const isOwner = ctx.membership.role === "OWNER";
   const data = await body(req, memberUpdateSchema.extend({ role: z.enum(["OWNER", "MEMBER"]).optional() }));
   if (userId !== ctx.user.id && !isOwner) throw new HttpError(403, "Sem permissão");
+  if (data.dashboardCards && userId !== ctx.user.id) {
+    throw new HttpError(403, "Cada pessoa personaliza a própria visão geral");
+  }
   if ((data.sharePercent !== undefined || data.role) && !isOwner) {
     throw new HttpError(403, "Apenas o dono do grupo altera isso");
   }

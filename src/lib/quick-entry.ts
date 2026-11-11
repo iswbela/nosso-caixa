@@ -12,7 +12,21 @@ export interface QuickEntry {
   /** true quando a pessoa disse a data; false quando assumimos hoje. */
   dateGiven: boolean;
   installments: number;
+  /** Dividido entre as pessoas do grupo ("dividido"). */
   shared: boolean;
+  /** Pessoa cadastrada citada na frase ("mcdonalds 47 hj maria clara"). */
+  contactId: string | null;
+  /** Parte da pessoa dita na frase (50 ou 100); null = usar o padrão dela. */
+  percent: number | null;
+}
+
+export interface QuickContact {
+  id: string;
+  name: string;
+}
+export interface QuickOptions {
+  today?: Date;
+  contacts?: QuickContact[];
 }
 
 export type QuickResult = { ok: true; entry: QuickEntry } | { ok: false; error: string };
@@ -22,7 +36,9 @@ export const QUICK_EXAMPLES = ["mcdonalds 47 hoje", "ontem uber 23,90", "mercado
 const HELP = 'Tente algo como "mcdonalds 47 hoje" ou "mercado 10/11 182,40".';
 
 const WEEKDAYS: Record<string, number> = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
-const RELATIVE: Record<string, number> = { hoje: 0, ontem: -1, anteontem: -2, amanha: 1 };
+const RELATIVE: Record<string, number> = { hoje: 0, hj: 0, ontem: -1, anteontem: -2, amanha: 1 };
+// Palavras que podem vir antes do nome da pessoa ("com maria", "da maria").
+const BEFORE_NAME = new Set(["com", "c/", "e", "pra", "para", "da", "do", "de"]);
 const SHARED_WORDS = new Set(["dividido", "dividida", "compartilhado", "compartilhada"]);
 // Palavras que sobram nas pontas da descrição ("gastei 30 no mercado" -> "mercado").
 const FILLERS = new Set([
@@ -96,7 +112,42 @@ export function formatDescription(text: string): string {
     .join(" ");
 }
 
-export function parseQuickEntry(input: string, today = new Date()): QuickResult {
+type ContactMatch = { id: string; start: number; len: number };
+
+/**
+ * Procura uma pessoa cadastrada entre as palavras que sobraram. Vale o nome completo
+ * ou só o primeiro nome (quando ele não é ambíguo). Devolve o trecho a remover.
+ */
+function findContact(words: string[], contacts: QuickContact[]): ContactMatch | "ambiguous" | null {
+  const keys = words.map(norm);
+  const names = contacts
+    .map((c) => ({ id: c.id, tokens: c.name.trim().split(/\s+/).map(norm).filter(Boolean) }))
+    .filter((c) => c.tokens.length > 0);
+  const firstCount = new Map<string, number>();
+  for (const c of names) firstCount.set(c.tokens[0], (firstCount.get(c.tokens[0]) ?? 0) + 1);
+
+  const matches: ContactMatch[] = [];
+  const consider = (id: string, tokens: string[]) => {
+    for (let i = 0; i + tokens.length <= keys.length; i++) {
+      if (tokens.every((t, k) => keys[i + k] === t)) {
+        matches.push({ id, start: i, len: tokens.length });
+        return;
+      }
+    }
+  };
+  for (const c of names) {
+    consider(c.id, c.tokens);
+    if (c.tokens.length > 1 && c.tokens[0].length >= 3 && firstCount.get(c.tokens[0]) === 1) consider(c.id, [c.tokens[0]]);
+  }
+  if (matches.length === 0) return null;
+  matches.sort((a, b) => b.len - a.len);
+  const best = matches[0];
+  if (matches.some((m) => m.id !== best.id && m.len === best.len)) return "ambiguous";
+  return best;
+}
+
+export function parseQuickEntry(input: string, opts: QuickOptions | Date = {}): QuickResult {
+  const { today = new Date(), contacts = [] }: QuickOptions = opts instanceof Date ? { today: opts } : opts;
   const base = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const raw = input.trim().split(/\s+/).filter(Boolean);
   if (raw.length === 0) return { ok: false, error: `Escreva o gasto. ${HELP}` };
@@ -106,6 +157,7 @@ export function parseQuickEntry(input: string, today = new Date()): QuickResult 
   let date: Date | null = null;
   let installments = 1;
   let shared = false;
+  let percent: number | null = null;
   const money: { i: number; cents: number; strong: boolean }[] = [];
 
   const setDate = (d: Date, ...idx: number[]): QuickResult | null => {
@@ -168,6 +220,19 @@ export function parseQuickEntry(input: string, today = new Date()): QuickResult 
     } else if (SHARED_WORDS.has(k)) {
       shared = true;
       used[i] = true;
+    }
+    // parte da pessoa: "100%", "50%", "metade", "meio a meio"
+    else if (/^\d{1,3}%$/.test(k)) {
+      const n = Number(k.slice(0, -1));
+      if (n !== 50 && n !== 100) return { ok: false, error: "A divisão pode ser 50% (meio a meio) ou 100% (tudo da outra pessoa)." };
+      percent = n;
+      used[i] = true;
+    } else if (k === "metade") {
+      percent = 50;
+      used[i] = true;
+    } else if (k === "meio" && next === "a" && keys[i + 2] === "meio") {
+      percent = 50;
+      used[i] = used[i + 1] = used[i + 2] = true;
     } else if (k === "r$" && next) {
       const m = readMoney(next);
       if (m) {
@@ -201,6 +266,24 @@ export function parseQuickEntry(input: string, today = new Date()): QuickResult 
 
   // descrição: o que sobrou, sem as palavras de ligação nas pontas
   const rest = raw.map((t, i) => (used[i] ? null : t.replace(/^[,;:!?()"']+|[,;:!?()"']+$/g, ""))).filter((t): t is string => Boolean(t));
+
+  // pessoa cadastrada citada na frase: o gasto é dividido com ela
+  let contactId: string | null = null;
+  const found = findContact(rest, contacts);
+  if (found === "ambiguous") return { ok: false, error: "Encontrei mais de uma pessoa na frase. Cite só uma por gasto." };
+  if (found) {
+    contactId = found.id;
+    let start = found.start;
+    let len = found.len;
+    if (start > 0 && BEFORE_NAME.has(norm(rest[start - 1]))) {
+      start--;
+      len++;
+    }
+    rest.splice(start, len);
+  } else if (percent !== null) {
+    return { ok: false, error: 'Para dividir, cite uma pessoa cadastrada, como "mcdonalds 47 hoje maria 100%". O cadastro fica em Pessoas.' };
+  }
+
   while (rest.length && FILLERS.has(norm(rest[0]))) rest.shift();
   while (rest.length && FILLERS.has(norm(rest[rest.length - 1]))) rest.pop();
   if (rest.length === 0) return { ok: false, error: `Faltou dizer com o que foi o gasto. ${HELP}` };
@@ -209,6 +292,15 @@ export function parseQuickEntry(input: string, today = new Date()): QuickResult 
   const d: Date = date ?? base;
   return {
     ok: true,
-    entry: { description, amount: amount.cents, date: isoDate(d), dateGiven: date !== null, installments, shared },
+    entry: {
+      description,
+      amount: amount.cents,
+      date: isoDate(d),
+      dateGiven: date !== null,
+      installments,
+      shared: shared && !contactId,
+      contactId,
+      percent,
+    },
   };
 }

@@ -18,7 +18,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
       raw: c,
       paid: data.payments.some((p) => p.kind === "INVOICE" && p.refId === c.id && p.month === m),
       items: invoiceItems(c.id, data.purchases, m).map((i) => ({
-        purchase: i.purchase,
+        purchase: { ...i.purchase, contactId: i.purchase.contactId ?? null, contactPercent: i.purchase.contactPercent ?? 0 },
         amount: i.amount,
         index: i.index,
         total: i.total,

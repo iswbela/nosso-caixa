@@ -8,7 +8,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   url       = env("DATABASE_URL") // conexão com pool (usada pelo app)
   directUrl = env("DATABASE_URL_UNPOOLED") // conexão direta (usada nas migrações)
 }
@@ -69,6 +69,8 @@ model Group {
   payments      Payment[]
   settlements   Settlement[]
   reserve       ReserveMovement[]
+  contacts      Contact[]
+  imports       StatementImport[]
 }
 
 model Membership {
@@ -79,6 +81,7 @@ model Membership {
   color        String   @default("#2563eb")
   sharePercent Float    @default(0) // usado quando splitMode = CUSTOM
   dailyBudget  Int      @default(0) // orçamento "dia a dia" mensal, em centavos
+  dashboardCards String[] @default(["divisao", "moradia"]) // os dois cards personalizáveis da visão geral
   createdAt    DateTime @default(now())
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   group        Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
@@ -115,42 +118,85 @@ model Income {
 }
 
 model Card {
-  id         String         @id @default(cuid())
+  id         String            @id @default(cuid())
   groupId    String
   ownerId    String
   bank       String
   name       String
-  color      String         @default("#1f2937")
+  color      String            @default("#1f2937")
   closingDay Int
   dueDay     Int
   limit      Int
-  housing    Boolean        @default(false) // compras compartilhadas contam como moradia
-  archived   Boolean        @default(false)
-  createdAt  DateTime       @default(now())
-  group      Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  housing    Boolean           @default(false) // compras compartilhadas contam como moradia
+  archived   Boolean           @default(false)
+  createdAt  DateTime          @default(now())
+  group      Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
   purchases  CardPurchase[]
+  imports    StatementImport[]
 
   @@index([groupId])
 }
 
-model CardPurchase {
-  id           String   @id @default(cuid())
+// Pessoa de fora do grupo com quem se divide gastos do cartão (ex.: "Maria Clara").
+model Contact {
+  id             String         @id @default(cuid())
+  groupId        String
+  createdById    String
+  name           String
+  defaultPercent Int            @default(50) // parte dela nos gastos: 50 (meio a meio) ou 100 (tudo dela)
+  createdAt      DateTime       @default(now())
+  group          Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  purchases      CardPurchase[]
+
+  @@index([groupId])
+}
+
+// Uma fatura (CSV/OFX) importada para um cartão. Desfazer não apaga: só marca `undoneAt`,
+// e as compras dela deixam de contar até a importação ser refeita.
+model StatementImport {
+  id           String         @id @default(cuid())
   groupId      String
   cardId       String
   createdById  String
-  description  String
-  amount       Int // valor total (ou valor mensal, se recorrente)
-  installments Int      @default(1)
-  firstMonth   Int // mês da fatura da 1ª parcela
-  recurring    Boolean  @default(false) // assinatura: cobra todo mês a partir de firstMonth
-  endMonth     Int? // fim da recorrência (opcional)
-  shared       Boolean  @default(false) // dividida entre os membros do grupo
-  purchasedAt  DateTime @default(now())
-  createdAt    DateTime @default(now())
-  group        Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  card         Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  fileName     String
+  format       String // "csv" | "ofx"
+  invoiceMonth Int
+  count        Int
+  total        Int // soma dos valores importados nesta fatura, em centavos
+  undoneAt     DateTime?
+  createdAt    DateTime       @default(now())
+  group        Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  card         Card           @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  purchases    CardPurchase[]
+
+  @@index([groupId, createdAt])
+}
+
+model CardPurchase {
+  id             String           @id @default(cuid())
+  groupId        String
+  cardId         String
+  createdById    String
+  description    String
+  amount         Int // valor total (ou valor mensal, se recorrente)
+  installments   Int              @default(1)
+  firstMonth     Int // mês da fatura da 1ª parcela
+  recurring      Boolean          @default(false) // assinatura: cobra todo mês a partir de firstMonth
+  endMonth       Int? // fim da recorrência (opcional)
+  shared         Boolean          @default(false) // dividida entre os membros do grupo
+  contactId      String? // dividida com uma pessoa de fora do grupo
+  contactPercent Int              @default(0) // parte da pessoa: 50 ou 100 (só vale com contactId)
+  importId       String? // fatura importada que criou esta compra
+  purchasedAt    DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+  group          Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  card           Card             @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  contact        Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  import         StatementImport? @relation(fields: [importId], references: [id], onDelete: Cascade)
 
   @@index([groupId, cardId])
+  @@index([importId])
+  @@index([contactId])
 }
 
 model Bill {
@@ -212,6 +258,6 @@ model ReserveMovement {
   date        DateTime @default(now())
   group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
-  @@index([groupId])
   @@unique([billId, month])
+  @@index([groupId])
 }

@@ -9,12 +9,14 @@ import { invoiceMonthFor } from "@/lib/finance";
 import { decodeStatement, parseStatement, type ParsedStatement, type StatementRow } from "@/lib/statement";
 import { useApp } from "./AppProvider";
 import { Icon } from "./Icons";
-import { Field, Modal, Switch } from "./ui";
+import { NO_SHARE, ShareSelect, type ShareValue } from "./Share";
+import { Field, Modal } from "./ui";
 
 type Dup = { duplicate: "exact" | "similar" | null; match: string | null };
-type Row = StatementRow & { on: boolean; dup: Dup };
+type Row = StatementRow & { on: boolean; dup: Dup; share: ShareValue };
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const NO_DUP: Dup = { duplicate: null, match: null };
 
 /** Fatura mais provável do arquivo: a que recebe mais compras à vista/1ª parcela pelo fechamento do cartão. */
 function guessInvoice(rows: StatementRow[], card: { closingDay: number; dueDay: number }): number {
@@ -29,7 +31,7 @@ function guessInvoice(rows: StatementRow[], card: { closingDay: number; dueDay: 
 }
 
 export function ImportStatement({ onClose, initialCard }: { onClose: () => void; initialCard?: string }) {
-  const { cards, people, toast } = useApp();
+  const { cards, contacts, people, toast } = useApp();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [cardId, setCardId] = useState(initialCard && cards.some((c) => c.id === initialCard) ? initialCard : (cards[0]?.id ?? ""));
@@ -38,11 +40,12 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
   const [rows, setRows] = useState<Row[]>([]);
   const [guess, setGuess] = useState<number | null>(null);
   const [invoice, setInvoice] = useState<number | null>(null);
-  const [shared, setShared] = useState(false);
+  const [bulk, setBulk] = useState<ShareValue>(NO_SHARE);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const card = cards.find((c) => c.id === cardId);
+  const canShare = contacts.length > 0 || people.length > 1;
 
   async function readFile(f: File) {
     setError(null);
@@ -52,7 +55,8 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
       if (f.size > 2_000_000) throw new Error("Arquivo grande demais (máx. 2 MB).");
       const p = parseStatement(decodeStatement(await f.arrayBuffer()));
       setParsed(p);
-      setRows(p.rows.map((r) => ({ ...r, on: true, dup: { duplicate: null, match: null } })));
+      setBulk(NO_SHARE);
+      setRows(p.rows.map((r) => ({ ...r, on: true, dup: NO_DUP, share: NO_SHARE })));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -70,17 +74,26 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
     setInvoice(g);
   }, [parsed, closingDay, dueDay]);
 
+  const payloadRow = (r: StatementRow, share: ShareValue = NO_SHARE) => ({
+    description: r.description.trim() || r.original,
+    amount: r.amount,
+    date: r.date,
+    installment: r.installment,
+    installments: r.installments,
+    shared: share.shared,
+    contactId: share.contactId,
+    contactPercent: share.contactId ? share.contactPercent : 50,
+  });
+
   // Ao trocar arquivo, cartão ou fatura, confere o que já está lançado no cartão.
-  const payloadRows = (list: StatementRow[]) =>
-    list.map((r) => ({ description: r.description.trim() || r.original, amount: r.amount, date: r.date, installment: r.installment, installments: r.installments }));
   useEffect(() => {
     if (!parsed || !cardId || invoice == null) return;
     let alive = true;
     setChecking(true);
-    api<{ rows: Dup[] }>("POST", "/api/purchases/import", { cardId, invoiceMonth: invoice, commit: false, rows: payloadRows(parsed.rows) })
+    api<{ rows: Dup[] }>("POST", "/api/purchases/import", { cardId, invoiceMonth: invoice, commit: false, rows: parsed.rows.map((r) => payloadRow(r)) })
       .then((res) => {
         if (!alive) return;
-        setRows((cur) => cur.map((r, i) => ({ ...r, dup: res.rows[i], on: res.rows[i]?.duplicate == null })));
+        setRows((cur) => cur.map((r, i) => ({ ...r, dup: res.rows[i] ?? NO_DUP, on: res.rows[i]?.duplicate == null })));
       })
       .catch((e) => alive && setError((e as Error).message))
       .finally(() => alive && setChecking(false));
@@ -95,12 +108,24 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
   const months = guess == null ? [] : [-2, -1, 0, 1, 2].map((k) => guess + k);
   const setRow = (i: number, patch: Partial<Row>) => setRows((cur) => cur.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
+  function applyBulk(v: ShareValue) {
+    setBulk(v);
+    setRows((cur) => cur.map((r) => (r.on ? { ...r, share: v } : r)));
+  }
+
   async function submit() {
     if (!card || invoice == null || selected.length === 0) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ created: number }>("POST", "/api/purchases/import", { cardId, invoiceMonth: invoice, shared, commit: true, rows: payloadRows(selected) });
+      const res = await api<{ created: number }>("POST", "/api/purchases/import", {
+        cardId,
+        invoiceMonth: invoice,
+        fileName: fileName || "fatura",
+        format: parsed?.format ?? "csv",
+        commit: true,
+        rows: selected.map((r) => payloadRow(r, r.share)),
+      });
       router.refresh();
       onClose();
       toast(`${res.created} ${res.created === 1 ? "gasto importado" : "gastos importados"} para ${card.label}`);
@@ -115,7 +140,7 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
     return (
       <Modal title="Importar fatura" onClose={onClose}>
         <div className="modal-body">
-          <div className="empty">Cadastre um cartão primeiro para importar a fatura dele.</div>
+          <div className="empty">Cadastre um cartão primeiro: toda fatura importada entra em um cartão.</div>
         </div>
       </Modal>
     );
@@ -142,7 +167,7 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
       <div className="modal-body">
         {error && <div className="error">{error}</div>}
         <div className="field-row">
-          <Field label="Cartão da fatura">
+          <Field label="Cartão da fatura" hint="Os gastos entram só neste cartão">
             <select className="input" value={cardId} onChange={(e) => setCardId(e.target.value)}>
               {cards.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -191,7 +216,14 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
               )}
               {checking && <span className="muted">Conferindo o que já existe…</span>}
             </div>
-            {people.length > 1 && <Switch checked={shared} onChange={setShared} label="Compras compartilhadas" hint="Entram na divisão da casa entre todas as pessoas" />}
+
+            {canShare && (
+              <div className="field">
+                <span>Dividir todos os selecionados</span>
+                <ShareSelect value={bulk} onChange={applyBulk} />
+                <small>Você também pode escolher a divisão de cada gasto na lista, e mudar depois de importar.</small>
+              </div>
+            )}
 
             <div className="import-list" role="list">
               <div className="import-row head">
@@ -208,7 +240,7 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
                 <div key={i} className={`import-row${r.on ? "" : " off"}`} role="listitem">
                   <input type="checkbox" checked={r.on} onChange={(e) => setRow(i, { on: e.target.checked })} aria-label={`Importar ${r.description}`} />
                   <div className="import-main">
-                    <input className="input" value={r.description} maxLength={120} onChange={(e) => setRow(i, { description: e.target.value })} aria-label="Descrição" />
+                    <input className="input" value={r.description} maxLength={120} onChange={(e) => setRow(i, { description: e.target.value })} aria-label="Nome do gasto" />
                     <div className="import-meta">
                       <span>{ddmm(r.date)}</span>
                       {r.installments > 1 && (
@@ -218,6 +250,7 @@ export function ImportStatement({ onClose, initialCard }: { onClose: () => void;
                       )}
                       {r.dup.duplicate === "exact" && <span className="pill amber">Já importado</span>}
                       {r.dup.duplicate === "similar" && <span className="pill amber">Parecido com “{r.dup.match}”</span>}
+                      {canShare && <ShareSelect compact value={r.share} disabled={!r.on} onChange={(v) => setRow(i, { share: v })} />}
                     </div>
                   </div>
                   <span className="money">{brl(r.amount)}</span>

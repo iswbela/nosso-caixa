@@ -4,16 +4,18 @@ import { prisma } from "@/lib/db";
 import { AppProvider } from "@/components/AppProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
+import { QuickChat } from "@/components/QuickChat";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireContext();
-  const [members, cards] = await Promise.all([
+  const [members, cards, contacts] = await Promise.all([
     prisma.membership.findMany({
       where: { groupId: ctx.groupId },
       include: { user: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
     }),
     prisma.card.findMany({ where: { groupId: ctx.groupId, archived: false }, orderBy: { createdAt: "asc" } }),
+    prisma.contact.findMany({ where: { groupId: ctx.groupId }, orderBy: { name: "asc" }, select: { id: true, name: true, defaultPercent: true } }),
   ]);
   const people = members.map((m) => ({ userId: m.userId, name: m.user.name, color: m.color, role: m.role }));
   const cardList = cards.map((c) => {
@@ -29,7 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <Suspense>
-      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList}>
+      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts}>
         <div className="shell">
           <Sidebar
             user={{ id: ctx.user.id, name: ctx.user.name, email: ctx.user.email }}
@@ -41,6 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
           </main>
         </div>
+        <QuickChat />
       </AppProvider>
     </Suspense>
   );

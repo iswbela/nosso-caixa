@@ -40,6 +40,10 @@ export interface PurchaseIn {
   recurring: boolean;
   endMonth: number | null;
   shared: boolean;
+  /** Pessoa de fora do grupo com quem a compra é dividida. */
+  contactId?: string | null;
+  /** Parte da pessoa, em % (50 ou 100). */
+  contactPercent?: number;
 }
 export interface BillIn {
   id: string;
@@ -119,6 +123,35 @@ export function installmentFor(
   const base = Math.floor(p.amount / n);
   const first = p.amount - base * (n - 1);
   return { amount: idx === 0 ? first : base, index: idx + 1, total: n };
+}
+
+/** Quanto de `amount` cabe à pessoa com quem a compra é dividida (0 se não for dividida). */
+export function contactPart(p: Pick<PurchaseIn, "contactId" | "contactPercent">, amount: number): number {
+  if (!p.contactId) return 0;
+  const pct = Math.max(0, Math.min(100, p.contactPercent ?? 0));
+  return Math.round((amount * pct) / 100);
+}
+
+export interface Receivable {
+  contactId: string;
+  total: number;
+  items: { purchase: PurchaseIn; amount: number; part: number; index: number; total: number }[];
+}
+
+/** O que cada pessoa de fora deve nas faturas do mês `m`, por compra dividida com ela. */
+export function receivables(purchases: PurchaseIn[], m: number): Receivable[] {
+  const by = new Map<string, Receivable>();
+  for (const p of purchases) {
+    if (!p.contactId) continue;
+    const inst = installmentFor(p, m);
+    if (!inst) continue;
+    const part = contactPart(p, inst.amount);
+    const r = by.get(p.contactId) ?? { contactId: p.contactId, total: 0, items: [] };
+    r.total += part;
+    r.items.push({ purchase: p, amount: inst.amount, part, index: inst.index, total: inst.total });
+    by.set(p.contactId, r);
+  }
+  return [...by.values()];
 }
 
 export function invoiceItems(cardId: string, purchases: PurchaseIn[], m: number) {
@@ -292,7 +325,8 @@ export function balance(g: GroupData, viewerId: string, m: number) {
     .filter((c) => c.ownerId === viewerId)
     .reduce(
       (s, c) =>
-        s + invoiceItems(c.id, g.purchases.filter((p) => !p.shared), m).reduce((a, i) => a + i.amount, 0),
+        // a parte de quem divide a compra comigo volta para mim, então não pesa no meu mês
+        s + invoiceItems(c.id, g.purchases.filter((p) => !p.shared), m).reduce((a, i) => a + i.amount - contactPart(i.purchase, i.amount), 0),
       0,
     );
   const pessoais = personalBills + personalCard;

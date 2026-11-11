@@ -1,26 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Dashboard as D } from "@/lib/finance";
+import type { Insights } from "@/lib/insights";
 import { MONTHS, monthKey, monthShortLabel } from "@/lib/month";
 import { brl, pct } from "@/lib/money";
+import { DASH_WIDGETS, DEFAULT_DASH_CARDS, WIDGET_INFO, type DashWidget } from "@/lib/widgets";
 import { useApp } from "../AppProvider";
+import { CATEGORY_LABEL } from "../Forms";
 import { Icon } from "../Icons";
-import { Amount, Avatar, CheckCircle } from "../ui";
+import { Amount, Avatar, CheckCircle, Modal } from "../ui";
 import { CalendarArt, CardArt, HelmetArt, HouseArt, ScalesArt, WalletArt } from "../Illustrations";
 
-export function Dashboard({ d }: { d: D }) {
+export function Dashboard({ d, slots, extra }: { d: D; slots: DashWidget[]; extra: Partial<Insights> }) {
   const empty = d.saldo.salary === 0 && d.contas.items.length === 0 && d.divisao.total === 0;
+  const [editing, setEditing] = useState<number | null>(null);
+  const slot = (i: number) => <Slot w={slots[i]} d={d} extra={extra} onCustomize={() => setEditing(i)} />;
   return (
     <>
       {empty && <Onboarding />}
       <div className="dash">
         <Saldo d={d} />
         <ContasAPagar d={d} />
-        <Divisao d={d} />
+        {slot(0)}
         <Cartoes d={d} />
-        <Moradia d={d} />
+        {slot(1)}
+        <div className="span-3 dash-tools">
+          <button className="btn ghost sm" onClick={() => setEditing(0)}>
+            <Icon name="settings" /> Personalizar visão geral
+          </button>
+        </div>
         {d.highlights.length > 0 && (
           <div className="span-3 highlights">
             {d.highlights.map((h) => (
@@ -29,7 +39,105 @@ export function Dashboard({ d }: { d: D }) {
           </div>
         )}
       </div>
+      {editing != null && <CustomizeCards slots={slots} focus={editing} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+// ------------------------------------------------------------------ Cards personalizáveis
+
+type Tools = { onCustomize: () => void };
+
+function Slot({ w, d, extra, onCustomize }: { w: DashWidget; d: D; extra: Partial<Insights> } & Tools) {
+  switch (w) {
+    case "divisao":
+      return <Divisao d={d} onCustomize={onCustomize} />;
+    case "moradia":
+      return <Moradia d={d} onCustomize={onCustomize} />;
+    case "categorias":
+      return extra.categorias ? <Categorias v={extra.categorias} onCustomize={onCustomize} /> : null;
+    case "proximos":
+      return extra.proximos ? <Proximos v={extra.proximos} onCustomize={onCustomize} /> : null;
+    case "assinaturas":
+      return extra.assinaturas ? <Assinaturas v={extra.assinaturas} onCustomize={onCustomize} /> : null;
+    case "reserva":
+      return extra.reserva ? <Reserva v={extra.reserva} onCustomize={onCustomize} /> : null;
+    default:
+      return null;
+  }
+}
+
+function CardTitle({ title, sub, onCustomize }: { title: string; sub?: ReactNode } & Tools) {
+  return (
+    <div className="card-title">
+      {title}
+      {sub}
+      <button className="slot-btn" onClick={onCustomize} aria-label={`Trocar o card ${title}`} title="Trocar este card">
+        <Icon name="settings" />
+      </button>
+    </div>
+  );
+}
+
+function CustomizeCards({ slots, focus, onClose }: { slots: DashWidget[]; focus: number; onClose: () => void }) {
+  const { viewerId, mutate } = useApp();
+  const [v, setV] = useState<DashWidget[]>(slots);
+  const [busy, setBusy] = useState(false);
+  const names = ["Espaço 1 · ao lado de Contas a pagar", "Espaço 2 · ao lado de Cartões"];
+
+  async function save() {
+    setBusy(true);
+    const ok = await mutate("PATCH", `/api/members/${viewerId}`, { dashboardCards: v }, "Visão geral atualizada");
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  return (
+    <Modal
+      title="Personalizar visão geral"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={() => setV([...DEFAULT_DASH_CARDS])} style={{ marginRight: "auto" }}>
+            Restaurar padrão
+          </button>
+          <button className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button className="btn primary" disabled={busy} onClick={save}>
+            Salvar
+          </button>
+        </>
+      }
+    >
+      <div className="modal-body">
+        <p className="label">Escolha o que aparece nos dois espaços. A escolha vale só para você.</p>
+        {[0, 1].map((i) => (
+          <fieldset key={i} className="slot-pick">
+            <legend>{names[i]}</legend>
+            {DASH_WIDGETS.map((w) => {
+              const taken = w !== "oculto" && v[1 - i] === w;
+              return (
+                <label key={w} className={`slot-opt ${v[i] === w ? "on" : ""} ${taken ? "taken" : ""}`}>
+                  <input
+                    type="radio"
+                    name={`slot-${i}`}
+                    checked={v[i] === w}
+                    disabled={taken}
+                    autoFocus={i === focus && v[i] === w}
+                    onChange={() => setV((cur) => cur.map((x, k) => (k === i ? w : x)))}
+                  />
+                  <span>
+                    <b>{WIDGET_INFO[w].label}</b>
+                    <small>{taken ? "Já está no outro espaço" : WIDGET_INFO[w].hint}</small>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+        ))}
+      </div>
+    </Modal>
   );
 }
 
@@ -233,7 +341,7 @@ function ContasAPagar({ d }: { d: D }) {
 
 // ------------------------------------------------------------------ Divisão da casa
 
-function Divisao({ d }: { d: D }) {
+function Divisao({ d, onCustomize }: { d: D } & Tools) {
   const { people, viewerId, person, mutate } = useApp();
   const v = d.divisao;
   const ordered = [...v.perMember].sort((a, b) => (a.userId === viewerId ? -1 : b.userId === viewerId ? 1 : 0));
@@ -250,7 +358,7 @@ function Divisao({ d }: { d: D }) {
 
   return (
     <section className="panel card" style={{ display: "flex", flexDirection: "column" }}>
-      <div className="card-title">Divisão da casa</div>
+      <CardTitle title="Divisão da casa" onCustomize={onCustomize} />
       <div className="illus" style={{ top: 18, right: 26 }}>
         <ScalesArt size={88} />
       </div>
@@ -267,6 +375,9 @@ function Divisao({ d }: { d: D }) {
           <Link className="btn primary" href="/casa#convidar">
             Convidar pessoa
           </Link>
+          <button className="btn ghost sm" onClick={onCustomize}>
+            Não divido a casa — trocar este card
+          </button>
         </div>
       ) : (
         <>
@@ -498,7 +609,7 @@ function Invoices({ upcoming, status }: { upcoming: { month: number; total: numb
 
 // ------------------------------------------------------------------ Moradia
 
-function Moradia({ d }: { d: D }) {
+function Moradia({ d, onCustomize }: { d: D } & Tools) {
   const { people } = useApp();
   const [mode, setMode] = useState<"mine" | "group">("mine");
   const m = d.moradia;
@@ -510,7 +621,7 @@ function Moradia({ d }: { d: D }) {
 
   return (
     <section className="panel card">
-      <div className="card-title">Moradia</div>
+      <CardTitle title="Moradia" onCustomize={onCustomize} />
       <div className="illus" style={{ top: 30, right: 22 }}>
         <HouseArt size={92} />
       </div>
@@ -549,7 +660,12 @@ function Moradia({ d }: { d: D }) {
       </div>
       <div className="list-title">O que entra na conta</div>
       {m.items.length === 0 ? (
-        <div className="empty">Marque contas como “moradia” para ver aqui.</div>
+        <div className="empty">
+          Marque contas como “moradia” para ver aqui.
+          <button className="btn ghost sm" onClick={onCustomize}>
+            Sem gastos de moradia? Trocar este card
+          </button>
+        </div>
       ) : (
         <div className="tiles">
           {m.items.map((it, k) => (
@@ -568,6 +684,193 @@ function Moradia({ d }: { d: D }) {
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Gastos por categoria
+
+const BUCKET_LABEL: Record<string, string> = { ...CATEGORY_LABEL, CARTAO: "Cartões", DIA: "Dia a dia" };
+
+function Categorias({ v, onCustomize }: { v: Insights["categorias"] } & Tools) {
+  const max = Math.max(1, ...v.items.map((i) => i.amount));
+  return (
+    <section className="panel card">
+      <CardTitle title="Gastos por categoria" onCustomize={onCustomize} />
+      <div className="label" style={{ marginTop: 18 }}>
+        Seu custo no mês
+      </div>
+      <div style={{ marginTop: 2 }}>
+        <Amount cents={v.total} size="md" />
+      </div>
+      {v.items.length === 0 ? (
+        <div className="empty">Nenhum gasto neste mês.</div>
+      ) : (
+        <div className="hbars">
+          {v.items.map((it, k) => (
+            <div className="hbar" key={it.key}>
+              <div className="hbar-head">
+                <span>{BUCKET_LABEL[it.key] ?? it.key}</span>
+                <span className="money">
+                  {brl(it.amount)} <small>· {pct(Math.round((it.amount / Math.max(1, v.total)) * 100))}</small>
+                </span>
+              </div>
+              <div className="hbar-track">
+                <div style={{ width: `${(it.amount / max) * 100}%`, opacity: k === 0 ? 1 : 0.55 }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Próximos meses
+
+function Proximos({ v, onCustomize }: { v: Insights["proximos"] } & Tools) {
+  const worst = v.reduce((a, b) => (b.sobra < a.sobra ? b : a), v[0]);
+  const max = Math.max(1, ...v.map((r) => Math.abs(r.sobra)));
+  const noIncome = v.every((r) => r.salary === 0);
+  return (
+    <section className="panel card">
+      <CardTitle title="Próximos meses" onCustomize={onCustomize} />
+      <div className="label" style={{ marginTop: 18 }}>
+        Menor sobra prevista · {monthShortLabel(worst.month)}
+      </div>
+      <div style={{ marginTop: 2, color: worst.sobra < 0 ? "var(--red)" : undefined }}>
+        <Amount cents={worst.sobra} size="md" />
+      </div>
+      {noIncome && (
+        <div className="label" style={{ marginTop: 6 }}>
+          Cadastre sua renda para ver a sobra de cada mês.
+        </div>
+      )}
+      <div className="list-title">Sobra prevista</div>
+      {v.map((r) => (
+        <div className="row outlook" key={r.month}>
+          <span className="m">{monthShortLabel(r.month)}</span>
+          <span className="outlook-track">
+            <span className={r.sobra < 0 ? "neg" : ""} style={{ width: `${(Math.abs(r.sobra) / max) * 100}%` }} />
+          </span>
+          <span className="money" style={{ color: r.sobra < 0 ? "var(--red)" : undefined }}>
+            {brl(r.sobra)}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Assinaturas e parcelas
+
+function Assinaturas({ v, onCustomize }: { v: Insights["assinaturas"] } & Tools) {
+  const empty = v.subscriptions.length === 0 && v.installments.length === 0;
+  return (
+    <section className="panel card">
+      <CardTitle title="Assinaturas e parcelas" onCustomize={onCustomize} />
+      <div className="illus" style={{ top: 22, right: 30 }}>
+        <CardArt size={80} />
+      </div>
+      <div className="label" style={{ marginTop: 18 }}>
+        Comprometido no cartão este mês
+      </div>
+      <div style={{ marginTop: 2 }}>
+        <Amount cents={v.subscriptionsTotal + v.installmentsTotal} size="md" />
+      </div>
+      <div className="label" style={{ marginTop: 6 }}>
+        {brl(v.subscriptionsTotal)} em assinaturas · {brl(v.installmentsTotal)} em parcelas
+      </div>
+      {empty && <div className="empty">Nenhuma assinatura ou parcela neste mês.</div>}
+      {v.subscriptions.length > 0 && (
+        <>
+          <div className="list-title">Assinaturas</div>
+          {v.subscriptions.map((s) => (
+            <div className="row" key={s.id}>
+              <span className="t">{s.title}</span>
+              {s.shared && <span className="pill gray">dividida</span>}
+              <span className="money">{brl(s.amount)}</span>
+            </div>
+          ))}
+        </>
+      )}
+      {v.installments.length > 0 && (
+        <>
+          <div className="list-title">
+            Parcelas <span className="faint" style={{ fontWeight: 400 }}>· ainda faltam {brl(v.remaining)}</span>
+          </div>
+          {v.installments.map((s) => (
+            <div className="row" key={s.id}>
+              <span className="t">
+                {s.title} <span className="faint">· {s.index}/{s.total}</span>
+              </span>
+              <span className="faint" style={{ fontSize: 11 }}>
+                até {monthShortLabel(s.lastMonth)}
+              </span>
+              <span className="money">{brl(s.amount)}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Reserva
+
+function Reserva({ v, onCustomize }: { v: Insights["reserva"] } & Tools) {
+  const p = v.goal > 0 ? Math.min(100, (v.total / v.goal) * 100) : 0;
+  return (
+    <section className="panel card">
+      <CardTitle title="Reserva" onCustomize={onCustomize} />
+      <div className="illus" style={{ top: 18, right: 22 }}>
+        <WalletArt size={92} />
+      </div>
+      <div className="label" style={{ marginTop: 18 }}>
+        Guardado até agora
+      </div>
+      <div style={{ marginTop: 2 }}>
+        <Amount cents={v.total} size="md" />
+      </div>
+      <div className="check-line">
+        {v.goal > 0 ? (
+          v.total >= v.goal ? (
+            <>
+              <Icon name="check" strokeWidth={2.4} />
+              <b>Meta de {brl(v.goal)} alcançada</b>
+            </>
+          ) : (
+            <span className="muted">
+              faltam <b style={{ color: "var(--text-2)" }}>{brl(v.goal - v.total)}</b> para a meta de {brl(v.goal)}
+            </span>
+          )
+        ) : (
+          <span className="muted">Nenhuma meta definida</span>
+        )}
+      </div>
+      <div className="gauge" style={{ marginTop: 18 }}>
+        <div className="gauge-track">
+          <div className="gauge-fill" style={{ width: `${p}%` }} />
+        </div>
+      </div>
+      <div className="gauge-scale">
+        <span>{pct(Math.round(p))}</span>
+        <span>{v.goal > 0 ? brl(v.goal) : "sem meta"}</span>
+      </div>
+      <div className="list-title">Últimas movimentações</div>
+      {v.recent.length === 0 && <div className="empty">Nada guardado ainda.</div>}
+      {v.recent.map((r) => (
+        <div className="row" key={r.id}>
+          <span className="t">{r.description}</span>
+          <span className="money" style={{ color: r.amount < 0 ? "var(--red)" : "var(--green)" }}>
+            {r.amount < 0 ? "− " : "+ "}
+            {brl(Math.abs(r.amount))}
+          </span>
+        </div>
+      ))}
+      <Link className="btn" href="/reserva" style={{ marginTop: 14 }}>
+        Abrir reserva
+      </Link>
     </section>
   );
 }

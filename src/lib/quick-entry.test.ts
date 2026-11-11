@@ -103,3 +103,56 @@ test("pede uma formatação melhor quando não entende", () => {
   assert.match(err("lanche 0"), /maior que zero/);
   assert.match(err(""), /Escreva/);
 });
+
+const PEOPLE = [
+  { id: "c1", name: "Maria Clara" },
+  { id: "c2", name: "João" },
+  { id: "c3", name: "Maria Eduarda" },
+];
+function withPeople(text: string, contacts = PEOPLE) {
+  return parseQuickEntry(text, { today: TODAY, contacts });
+}
+
+test("pessoa cadastrada na frase divide o gasto com ela", () => {
+  for (const t of ["mcdonalds 47 hj maria clara", "maria clara mcdonalds 47 hoje", "mcdonalds com Maria Clara 47 hj", "hj 47 mcdonalds da maria clara"]) {
+    const r = withPeople(t);
+    if (!r.ok) assert.fail(t + ": " + r.error);
+    assert.equal(r.entry.description, "Mcdonalds", t);
+    assert.equal(r.entry.contactId, "c1");
+    assert.equal(r.entry.percent, null);
+    assert.equal(r.entry.amount, 4700);
+    assert.equal(r.entry.date, "2026-11-10");
+  }
+  const j = withPeople("uber 20 ontem joao");
+  assert.ok(j.ok && j.entry.contactId === "c2" && j.entry.description === "Uber");
+});
+
+test("primeiro nome só vale quando não é ambíguo", () => {
+  const r = withPeople("mercado 80 maria");
+  assert.ok(r.ok && r.entry.contactId === null && r.entry.description === "Mercado Maria");
+  const only = withPeople("mercado 80 maria", [PEOPLE[0], PEOPLE[1]]);
+  assert.ok(only.ok && only.entry.contactId === "c1" && only.entry.description === "Mercado");
+});
+
+test("parte da pessoa: 100%, 50%, metade", () => {
+  const a = withPeople("farmácia 60 hj maria clara 100%");
+  assert.ok(a.ok && a.entry.percent === 100 && a.entry.contactId === "c1" && a.entry.description === "Farmácia");
+  const b = withPeople("pizza 90 joão meio a meio");
+  assert.ok(b.ok && b.entry.percent === 50 && b.entry.contactId === "c2" && b.entry.description === "Pizza");
+  const c = withPeople("pizza 90 metade joão");
+  assert.ok(c.ok && c.entry.percent === 50);
+  const d = withPeople("pizza 90 joão 30%");
+  assert.ok(!d.ok && /50%/.test(d.error));
+  const e = withPeople("pizza 90 100%");
+  assert.ok(!e.ok && /pessoa cadastrada/.test(e.error));
+});
+
+test("só o nome da pessoa não é um gasto", () => {
+  const r = withPeople("maria clara 47 hoje");
+  assert.ok(!r.ok && /com o que/.test(r.error));
+});
+
+test("pessoa na frase tem prioridade sobre o dividido do grupo", () => {
+  const r = withPeople("mercado 300 dividido joão");
+  assert.ok(r.ok && r.entry.contactId === "c2" && r.entry.shared === false);
+});

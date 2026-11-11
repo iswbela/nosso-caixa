@@ -9,6 +9,9 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Visão geral**: saldo previsto do mês, contas a pagar por dia de vencimento, divisão da casa
   com acerto via Pix, cartões com fatura/limite livre/próximas faturas, custo de moradia e
   destaques de valores estimados.
+- **Cards personalizáveis**: os espaços de "Divisão da casa" e "Moradia" podem ser trocados, por pessoa,
+  por Gastos por categoria, Próximos meses (sobra prevista), Assinaturas e parcelas ou Reserva — ou
+  ocultados. Útil para quem mora sozinho(a) ou não tem gastos com a casa.
 - **Login** com e-mail e senha (bcrypt) e sessão JWT em cookie `httpOnly`.
 - **Grupos e convites**: links de convite de uso único (válidos por 7 dias), donos e membros,
   troca rápida entre grupos.
@@ -16,6 +19,14 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Contas** fixas, avulsas ou por N meses; da casa (divididas) ou pessoais; marcação de paga por mês.
 - **Cartões**: compras à vista, parceladas (até 24x) e assinaturas; cada compra vai para um
   cartão e pode ser compartilhada com o grupo.
+- **Lançar pelo chat**: botão flutuante em todas as telas. Frases livres, em qualquer ordem:
+  `mcdonalds 47 hoje`, `ontem uber 23,90`, `tênis 600 em 3x terça`. Citar uma pessoa cadastrada
+  divide o gasto com ela: `mcdonalds 47 hj maria clara` (use `100%` ou `metade` para mudar a divisão).
+- **Pessoas**: cadastro de quem divide gastos com você sem fazer parte do grupo, com divisão padrão
+  (meio a meio ou 100%) e o quanto cada uma deve nas faturas do mês.
+- **Importar fatura** (CSV ou OFX, formato Nubank): prévia com renomear, divisão por gasto e aviso de
+  duplicados. Cada importação entra em um cartão e fica no histórico, onde pode ser desfeita e refeita
+  sem apagar nada.
 - **Renda**, **dia a dia**, **reserva** (com meta) e **fluxo de caixa** de 12 meses.
 - Tema claro/escuro e layout responsivo.
 
@@ -111,6 +122,16 @@ migrações na subida (`prisma migrate deploy`, que usa lock no banco e é segur
 - O rate limit de login/cadastro ([src/lib/rate-limit.ts](src/lib/rate-limit.ts)) fica em memória, por
   instância. Com várias réplicas, troque por Redis/Upstash ou pelo rate limit do gateway/WAF.
 - Todas as consultas são filtradas por `groupId`, com índices nas tabelas.
+
+## Versões
+
+A versão fica no `package.json` e aparece no rodapé do menu. Formato `1.MINOR.PATCH`, e
+**todo commit sobe a versão**:
+
+- funcionalidade nova: sobe o número do meio e zera o último (`1.4.0` -> `1.5.0`);
+- correção de bug: sobe o último (`1.4.0` -> `1.4.1`).
+
+Atualize `package.json` e os dois campos `version` do topo do `package-lock.json` no mesmo commit.
 
 ## Estrutura
 

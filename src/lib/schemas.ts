@@ -1,10 +1,13 @@
 import { z } from "zod";
+import { DASH_WIDGETS } from "./widgets.ts";
 
 const cents = z.number({ invalid_type_error: "Valor inválido" }).int().min(0, "Valor não pode ser negativo").max(10_000_000_000);
 const month = z.number().int().min(2000 * 12).max(2200 * 12);
 const day = z.number().int().min(1, "Dia inválido").max(31, "Dia inválido");
 const text = (max = 120) => z.string().trim().min(1, "Preencha o campo").max(max);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida");
+/** Parte da outra pessoa num gasto dividido: meio a meio ou tudo dela. */
+const splitPercent = z.union([z.literal(50), z.literal(100)], { errorMap: () => ({ message: "A divisão pode ser 50% ou 100%" }) });
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
 /** "AAAA-MM-DD" -> meio-dia UTC (a data não muda em nenhum fuso do Brasil) */
 export const dayToDate = (d: string) => new Date(`${d}T12:00:00.000Z`);
@@ -31,6 +34,11 @@ export const memberUpdateSchema = z.object({
   color: color.optional(),
   sharePercent: z.number().min(0).max(100).optional(),
   dailyBudget: cents.optional(),
+  dashboardCards: z
+    .array(z.enum(DASH_WIDGETS))
+    .length(2)
+    .refine(([a, b]) => a === "oculto" || a !== b, "Escolha cards diferentes para os dois espaços")
+    .optional(),
 });
 
 export const incomeSchema = z.object({
@@ -62,7 +70,14 @@ export const purchaseSchema = z.object({
   recurring: z.boolean().default(false),
   endMonth: month.nullable().optional(),
   shared: z.boolean().default(false),
+  contactId: z.string().min(1).nullable().optional(),
+  contactPercent: splitPercent.optional(),
   purchasedAt: isoDay.transform(dayToDate).optional(),
+});
+
+export const contactSchema = z.object({
+  name: text(60),
+  defaultPercent: splitPercent.default(50),
 });
 
 export const importRowSchema = z.object({
@@ -72,11 +87,15 @@ export const importRowSchema = z.object({
   date: isoDay,
   installment: z.number().int().min(1).max(72).default(1),
   installments: z.number().int().min(1).max(72).default(1),
+  shared: z.boolean().default(false),
+  contactId: z.string().min(1).nullable().default(null),
+  contactPercent: splitPercent.default(50),
 });
 export const importSchema = z.object({
   cardId: z.string().min(1, "Escolha o cartão"),
   invoiceMonth: month,
-  shared: z.boolean().default(false),
+  fileName: z.string().trim().max(160).default("fatura"),
+  format: z.enum(["csv", "ofx"]).default("csv"),
   /** false = só confere duplicados; true = grava */
   commit: z.boolean(),
   rows: z.array(importRowSchema).min(1, "Nenhum gasto selecionado").max(1000, "Arquivo grande demais (máx. 1000 lançamentos)"),
@@ -99,6 +118,8 @@ export const billSchema = z.object({
   startMonth: month,
   endMonth: month.nullable().optional(),
 });
+
+export const importUndoSchema = z.object({ undone: z.boolean() });
 
 export const paymentSchema = z.object({
   kind: z.enum(["BILL", "INVOICE"]),
