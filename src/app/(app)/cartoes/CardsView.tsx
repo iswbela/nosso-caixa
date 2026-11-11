@@ -746,12 +746,17 @@ const statusTone = (status: string) => (status === "Paga" ? "green" : status ===
 
 type Part = { label: string; v: number; c: string; sub?: string; tone?: string };
 
-/** De quem é a fatura: sua parte, o que entra na divisão da casa e o que as pessoas de fora devem. */
+/**
+ * De quem é a fatura: sua parte, o que entra na divisão da casa e o que as pessoas de fora devem.
+ * O "a receber" conta também os lançamentos fora da fatura (que só registram o que a pessoa deve);
+ * eles saem da sua parte, então as três partes continuam somando exatamente o total da fatura.
+ */
 function invoiceParts(cur: Card, contacts: { id: string; name: string }[]): Part[] {
-  const receber = cur.items.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0);
+  const owed = [...cur.items, ...cur.offItems];
+  const receber = owed.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0);
   const casa = cur.items.filter((i) => i.purchase.shared && !i.purchase.contactId).reduce((s, i) => s + i.amount, 0);
   const sua = cur.items.reduce((s, i) => s + i.amount, 0) - receber - casa;
-  const debtors = [...new Set(cur.items.filter((i) => contactPart(i.purchase, i.amount) > 0).map((i) => i.purchase.contactId))];
+  const debtors = [...new Set(owed.filter((i) => contactPart(i.purchase, i.amount) > 0).map((i) => i.purchase.contactId))];
   const debtor = debtors.length === 1 ? contacts.find((c) => c.id === debtors[0]) : undefined;
   return [
     { label: "Sua parte", v: sua, c: "var(--blue)" },
