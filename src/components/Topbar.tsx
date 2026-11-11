@@ -10,6 +10,8 @@ import { useApp } from "./AppProvider";
 
 interface Notice {
   key: string;
+  kind: "BILL" | "INVOICE";
+  refId: string;
   title: string;
   amount: number;
   days: number;
@@ -28,7 +30,7 @@ function useOutside(open: boolean, close: () => void) {
 }
 
 export function Topbar() {
-  const { month, setMonth, openForm } = useApp();
+  const { month, setMonth, openForm, mutate } = useApp();
   const pathname = usePathname();
   const [picker, setPicker] = useState(false);
   const [pickYear, setPickYear] = useState(monthYear(month));
@@ -132,15 +134,33 @@ export function Topbar() {
               <div className="menu-label">Contas a vencer</div>
               {notices.length === 0 && <div className="empty">Nenhuma conta vencendo nos próximos dias.</div>}
               {notices.map((n) => (
-                <button key={n.key} onClick={() => { setMonth(n.month); setBell(false); }}>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.title}</span>
-                    <span className="label" style={{ color: n.days < 0 ? "var(--red)" : undefined }}>
-                      {n.days < 0 ? `Venceu há ${-n.days} dia(s)` : n.days === 0 ? "Vence hoje" : `Vence em ${n.days} dia(s)`}
+                <div key={n.key} className="notice-row">
+                  <button onClick={() => { setMonth(n.month); setBell(false); }}>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.title}</span>
+                      <span className="label" style={{ color: n.days < 0 ? "var(--red)" : undefined }}>
+                        {n.days < 0 ? `Venceu há ${-n.days} dia(s)` : n.days === 0 ? "Vence hoje" : `Vence em ${n.days} dia(s)`}
+                      </span>
                     </span>
-                  </span>
-                  <span className="money">{brl(n.amount)}</span>
-                </button>
+                    <span className="money">{brl(n.amount)}</span>
+                  </button>
+                  <button
+                    className="notice-pay"
+                    aria-label={`Marcar ${n.title} como paga`}
+                    title="Marcar como paga"
+                    onClick={async () => {
+                      const ok = await mutate(
+                        "POST",
+                        "/api/payments",
+                        { kind: n.kind, refId: n.refId, month: n.month, paid: true },
+                        n.kind === "INVOICE" ? "Fatura marcada como paga" : "Conta marcada como paga",
+                      );
+                      if (ok) setNotices((list) => list.filter((x) => x.key !== n.key));
+                    }}
+                  >
+                    <Icon name="check" width={14} height={14} /> Paga
+                  </button>
+                </div>
               ))}
             </div>
           )}

@@ -14,6 +14,8 @@ export const GET = handler(async () => {
   const items = [m, m + 1].flatMap((mm) =>
     dashboard(data, ctx.user.id, mm, today).notifications.map((n) => ({
       key: `${n.key}:${mm}`,
+      kind: n.kind,
+      refId: n.refId,
       title: n.title,
       amount: n.amount,
       days: n.days,
