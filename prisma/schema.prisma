@@ -46,6 +46,11 @@ enum PaymentKind {
   INVOICE
 }
 
+enum PlanScope {
+  ME // só o dinheiro de quem criou o plano
+  GROUP // o dinheiro de todos os membros do grupo
+}
+
 model User {
   id            String       @id @default(cuid())
   name          String
@@ -78,6 +83,8 @@ model Group {
   imports       StatementImport[]
   connections   BankConnection[]
   alerts        Alert[]
+  boxes         ReserveBox[]
+  plans         Plan[]
 }
 
 model Membership {
@@ -127,29 +134,29 @@ model Income {
 }
 
 model Card {
-  id         String            @id @default(cuid())
-  groupId    String
-  ownerId    String
-  bank       String
-  name       String
-  color      String            @default("#1f2937")
-  design     String            @default("") // "banco:versao" do catálogo (card-designs.ts); vazio = cor livre
-  network    String            @default("") // bandeira: mastercard, visa, elo, amex
-  last4      String            @default("") // últimos 4 dígitos, só para identificar o cartão
-  closingDay Int
-  dueDay     Int
-  limit      Int
-  housing    Boolean           @default(false) // compras compartilhadas contam como moradia
-  archived   Boolean           @default(false)
+  id                 String            @id @default(cuid())
+  groupId            String
+  ownerId            String
+  bank               String
+  name               String
+  color              String            @default("#1f2937")
+  design             String            @default("") // "banco:versao" do catálogo (card-designs.ts); vazio = cor livre
+  network            String            @default("") // bandeira: mastercard, visa, elo, amex
+  last4              String            @default("") // últimos 4 dígitos, só para identificar o cartão
+  closingDay         Int
+  dueDay             Int
+  limit              Int
+  housing            Boolean           @default(false) // compras compartilhadas contam como moradia
+  archived           Boolean           @default(false)
   // Open Finance (Pluggy): conta de cartão vinculada e a partir de quando as compras são trazidas
   pluggyAccountId    String?
   pluggyConnectionId String?
   syncFrom           DateTime?
-  createdAt  DateTime          @default(now())
-  group      Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  connection BankConnection?   @relation(fields: [pluggyConnectionId], references: [id], onDelete: SetNull)
-  purchases  CardPurchase[]
-  imports    StatementImport[]
+  createdAt          DateTime          @default(now())
+  group              Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  connection         BankConnection?   @relation(fields: [pluggyConnectionId], references: [id], onDelete: SetNull)
+  purchases          CardPurchase[]
+  imports            StatementImport[]
 
   @@index([groupId])
 }
@@ -285,17 +292,64 @@ model Settlement {
 }
 
 model ReserveMovement {
-  id          String   @id @default(cuid())
+  id          String      @id @default(cuid())
   groupId     String
   userId      String
   amount      Int // positivo = depósito, negativo = retirada
   description String
   billId      String?
   month       Int?
-  date        DateTime @default(now())
-  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  boxId       String? // caixinha; vazio = reserva geral
+  date        DateTime    @default(now())
+  group       Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  box         ReserveBox? @relation(fields: [boxId], references: [id], onDelete: SetNull)
 
   @@unique([billId, month])
+  @@index([groupId])
+  @@index([boxId])
+}
+
+// Caixinha: uma parte da reserva separada para um objetivo (ex.: "Viagem de julho").
+// Excluir a caixinha não apaga os movimentos: eles voltam para a reserva geral.
+model ReserveBox {
+  id          String            @id @default(cuid())
+  groupId     String
+  createdById String
+  name        String
+  goal        Int               @default(0) // centavos
+  targetMonth Int? // mês em que o dinheiro será usado (opcional)
+  createdAt   DateTime          @default(now())
+  group       Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  movements   ReserveMovement[]
+  plan        Plan?
+
+  @@index([groupId])
+}
+
+// Planejamento: guarda só as respostas do wizard. Faturas, salários e contas são lidos na hora,
+// então a projeção acompanha os valores reais.
+model Plan {
+  id           String      @id @default(cuid())
+  groupId      String
+  createdById  String
+  kind         String      @default("VIAGEM") // VIAGEM | COMPRA | DIVIDA | LIVRE
+  name         String
+  scope        PlanScope   @default(GROUP)
+  startMonth   Int // mês em que o plano foi criado: a conta começa nele
+  targetMonth  Int // mês em que o dinheiro será usado
+  cost         Int? // quanto vai custar (vazio = ainda não sabe)
+  saved        Int         @default(0) // já separado quando o plano começou
+  monthlySpend Int         @default(0) // gasto mensal previsto com compras novas
+  extras       Json        @default("[]") // entradas fora do salário: { id, label, amount, month, certain }
+  oneOffs      Json        @default("[]") // gastos pontuais: { id, label, amount, month }
+  countLikely  Boolean     @default(true) // contar as entradas prováveis no número principal
+  snapshot     Json? // última projeção vista: { total, cards: { mês: valor } }
+  boxId        String?     @unique // caixinha vinculada
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  group        Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  box          ReserveBox? @relation(fields: [boxId], references: [id], onDelete: SetNull)
+
   @@index([groupId])
 }
 

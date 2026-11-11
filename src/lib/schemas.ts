@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DASH_WIDGETS } from "./widgets.ts";
 import { CARD_NETWORKS, isDesignKey } from "./card-designs.ts";
+import { PLAN_KINDS } from "./plan.ts";
 
 const cents = z.number({ invalid_type_error: "Valor inválido" }).int().min(0, "Valor não pode ser negativo").max(10_000_000_000);
 const month = z.number().int().min(2000 * 12).max(2200 * 12);
@@ -147,6 +148,51 @@ export const settlementSchema = z.object({
 export const reserveSchema = z.object({
   amount: z.number().int().refine((v) => v !== 0, "Informe o valor"),
   description: text(),
+  /** caixinha; vazio = reserva geral */
+  boxId: z.string().min(1).nullable().optional(),
+});
+
+/** Caixinha da reserva: uma parte guardada para um objetivo. */
+export const boxSchema = z.object({
+  name: text(60),
+  goal: cents.default(0),
+  targetMonth: month.nullable().optional(),
+});
+
+// Planejamento
+const planRow = { id: z.string().min(1).max(40), label: text(60), amount: cents.refine((v) => v > 0, "Informe o valor"), month };
+export const planSchema = z.object({
+  kind: z.enum(PLAN_KINDS).default("VIAGEM"),
+  name: text(60),
+  scope: z.enum(["ME", "GROUP"]).default("GROUP"),
+  targetMonth: month,
+  /** null = ainda não sabe quanto vai custar */
+  cost: cents.nullable().default(null),
+  saved: cents.default(0),
+  monthlySpend: cents.default(0),
+  extras: z.array(z.object({ ...planRow, certain: z.boolean() })).max(30).default([]),
+  oneOffs: z.array(z.object(planRow)).max(30).default([]),
+  countLikely: z.boolean().optional(),
+  /** caixinha existente a vincular (null desvincula) */
+  boxId: z.string().min(1).nullable().optional(),
+  /** cria uma caixinha com o nome e a meta do plano */
+  createBox: z.boolean().optional(),
+});
+/** Edição: só o que for enviado muda (sem valores padrão). */
+export const planUpdateSchema = z.object({
+  kind: z.enum(PLAN_KINDS).optional(),
+  name: text(60).optional(),
+  scope: z.enum(["ME", "GROUP"]).optional(),
+  targetMonth: month.optional(),
+  cost: cents.nullable().optional(),
+  saved: cents.optional(),
+  monthlySpend: cents.optional(),
+  extras: z.array(z.object({ ...planRow, certain: z.boolean() })).max(30).optional(),
+  oneOffs: z.array(z.object(planRow)).max(30).optional(),
+  countLikely: z.boolean().optional(),
+  boxId: z.string().min(1).nullable().optional(),
+  createBox: z.boolean().optional(),
+  snapshot: z.object({ total: z.number().int(), cards: z.record(z.string().regex(/^\d+$/), z.number().int()) }).optional(),
 });
 
 // Open Finance (Pluggy)

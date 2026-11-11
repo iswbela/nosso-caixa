@@ -40,6 +40,9 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
   como **provisórias**. Ao importar a fatura, cada provisória é conferida com a linha real (sem duplicar e
   mantendo a divisão já escolhida). Veja [Open Finance](#open-finance-pluggy).
 - **Renda**, **dia a dia**, **reserva** (com meta) e **fluxo de caixa** de 12 meses.
+- **Planejamento**: um wizard pergunta o objetivo, o gasto mensal previsto e o dinheiro extra que pode
+  entrar, e projeta quanto haverá no mês-alvo com as faturas, salários e contas reais. O plano guarda só
+  as respostas, então acompanha cada fatura importada. Pode ser ligado a uma **caixinha** da reserva.
 - Tema claro/escuro e layout responsivo.
 
 ## Stack
@@ -171,7 +174,7 @@ Atualize `package.json` e os dois campos `version` do topo do `package-lock.json
 
 ```
 prisma/              schema, migrações e seed demo
-src/app/(app)/       páginas autenticadas (visão geral, fluxo, cartões, casa, reserva, renda, contas)
+src/app/(app)/       páginas autenticadas (visão geral, fluxo, cartões, planejamento, casa, reserva, renda, contas)
 src/app/api/         API REST (auth, grupos, convites, contas, cartões, compras, pagamentos…)
 src/app/login|cadastro|convite/   telas públicas
 src/components/      UI (painel, formulários, sidebar, ilustrações)

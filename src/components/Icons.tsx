@@ -10,6 +10,13 @@ const P: Record<string, React.ReactNode> = {
     </>
   ),
   flow: <path d="M4 8h14l-3-3M20 16H6l3 3" />,
+  target: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" />
+    </>
+  ),
   card: (
     <>
       <rect x="2.5" y="5" width="19" height="14" rx="2" />

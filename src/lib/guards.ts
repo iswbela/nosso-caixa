@@ -46,6 +46,27 @@ export async function shareFields(
   return { shared: d.shared };
 }
 
+export async function assertBox(groupId: string, boxId: string) {
+  const b = await prisma.reserveBox.findFirst({ where: { id: boxId, groupId } });
+  if (!b) throw new HttpError(404, "Caixinha não encontrada");
+  return b;
+}
+
+/** Planos "só meus" só aparecem para quem criou; os do grupo, para todos. */
+export async function assertPlan(groupId: string, userId: string, planId: string) {
+  const p = await prisma.plan.findFirst({ where: { id: planId, groupId, OR: [{ scope: "GROUP" }, { createdById: userId }] } });
+  if (!p) throw new HttpError(404, "Planejamento não encontrado");
+  return p;
+}
+
+/** Uma caixinha só pode estar ligada a um plano. */
+export async function assertBoxFree(groupId: string, boxId: string, exceptPlanId?: string) {
+  const box = await assertBox(groupId, boxId);
+  const taken = await prisma.plan.findFirst({ where: { boxId, ...(exceptPlanId ? { id: { not: exceptPlanId } } : {}) } });
+  if (taken) throw new HttpError(400, `A caixinha ${box.name} já está ligada ao plano ${taken.name}`);
+  return box;
+}
+
 export function notFound(what = "Registro"): never {
   throw new HttpError(404, `${what} não encontrado`);
 }
