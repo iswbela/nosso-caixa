@@ -63,11 +63,16 @@ docker compose up -d db       # sobe só o PostgreSQL
 npm install
 npm run db:deploy             # aplica as migrações
 npm run db:seed               # (opcional) dados de demonstração
+npm run db:seed:homolog       # (opcional) usuário de homologação com todas as telas preenchidas
 npm run dev
 ```
 
 Acesse http://localhost:3000. Com o seed, entre com `demo@nossocaixa.app` / `demo12345`
 (ou `esposa@nossocaixa.app`, mesma senha) e navegue até **Dezembro 2026**.
+
+O seed de homologação cria `homolog@nossocaixa.app` / `homolog123` (parceiro: `homolog2@nossocaixa.app`)
+com renda, contas, cartões, pessoas, importações, reserva, caixinhas, planos e alertas — gastos
+compartilhados e individuais, em meses relativos ao mês atual. `npm run db:seed:homolog -- --reset` recria.
 
 Tudo em containers (banco + app, com seed demo):
 
