@@ -1,6 +1,6 @@
 import { requireContext } from "@/lib/auth";
 import { loadGroup } from "@/lib/data";
-import { cardSummary, invoiceItems, offInvoiceItems } from "@/lib/finance";
+import { cardSummary, invoiceItems, invoiceTotal, offInvoiceItems } from "@/lib/finance";
 import { currentMonth, parseMonthKey } from "@/lib/month";
 import { CardsView } from "./CardsView";
 
@@ -22,6 +22,8 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
     .map((c) => ({
       ...cardSummary(c, data.purchases, data.payments, m, today),
       raw: c,
+      // gráfico de próximas faturas: o mês em tela e os 7 seguintes
+      timeline: Array.from({ length: 8 }, (_, k) => ({ month: m + k, total: invoiceTotal(c.id, data.purchases, m + k) })),
       paid: data.payments.some((p) => p.kind === "INVOICE" && p.refId === c.id && p.month === m),
       items: invoiceItems(c.id, data.purchases, m).map(row),
       // lançamentos de controle: aparecem na lista, mas não somam na fatura

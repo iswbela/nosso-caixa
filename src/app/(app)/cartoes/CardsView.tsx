@@ -6,6 +6,7 @@ import { CreditCard } from "@/components/CreditCard";
 import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
+import { InvoiceTimeline } from "@/components/InvoiceTimeline";
 import { Avatar, SearchBox } from "@/components/ui";
 import { PurchaseShare } from "@/components/Share";
 import { brl } from "@/lib/money";
@@ -17,6 +18,7 @@ type Item = { purchase: PurchaseData; amount: number; index: number; total: numb
 type Card = ReturnType<typeof cardSummary> & {
   raw: CardData & { pluggyAccountId?: string | null };
   paid: boolean;
+  timeline: { month: number; total: number }[];
   items: Item[];
   /** lançamentos de controle: não somam na fatura */
   offItems: Item[];
@@ -99,6 +101,20 @@ export function CardsView({
               ))}
             </div>
           </section>
+
+          {cur && (
+            <section className="panel" style={{ padding: 20 }}>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+                <div className="section-label" style={{ margin: 0 }}>
+                  Próximas faturas
+                </div>
+                <span className="label">
+                  {cur.bank} {cur.name}
+                </span>
+              </div>
+              <InvoiceTimeline cardId={cur.id} months={cur.timeline} status={cur.status} />
+            </section>
+          )}
 
           {cur && (
             <div className="grid-3">
