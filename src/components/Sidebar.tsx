@@ -7,6 +7,7 @@ import { api } from "@/lib/client";
 import { Icon } from "./Icons";
 import { Avatar } from "./ui";
 import { useApp } from "./AppProvider";
+import { SettingsModal } from "./MobileAdd";
 
 const MENU = [
   { href: "/", label: "Visão geral", icon: "grid" },
@@ -37,9 +38,9 @@ export function Sidebar({
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
-  const { people, viewerId, toast } = useApp();
+  const { people, viewerId, toast, menuOpen: more, setMenuOpen: setMore } = useApp();
   const [open, setOpen] = useState(false);
-  const [more, setMore] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const ref = useRef<HTMLDivElement>(null);
 
@@ -98,12 +99,15 @@ export function Sidebar({
   };
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  // Celular: quatro abas fixas; o resto do menu fica em "Mais".
-  const SHORT: Record<string, string> = { "/fluxo": "Fluxo", "/casa": "Casa" };
+  // Celular: quatro abas fixas embaixo; o menu completo abre pelo botão do topo.
+  const SHORT: Record<string, { label: string; icon?: string }> = {
+    "/": { label: "Início", icon: "home" },
+    "/fluxo": { label: "Fluxo" },
+    "/casa": { label: "Casa" },
+  };
   const TAB_HREFS = ["/", "/fluxo", "/cartoes", "/casa"];
-  const TABS = MENU.filter((i) => TAB_HREFS.includes(i.href)).map((i) => ({ ...i, label: SHORT[i.href] ?? i.label }));
-  const REST = [...MENU.filter((i) => !TAB_HREFS.includes(i.href)), ...SETTINGS];
-  const moreActive = !TABS.some((t) => isActive(t.href));
+  const TABS = MENU.filter((i) => TAB_HREFS.includes(i.href)).map((i) => ({ ...i, ...SHORT[i.href] }));
+  const ALL = [...MENU, ...SETTINGS];
 
   return (
     <>
@@ -192,19 +196,15 @@ export function Sidebar({
     {/* Celular: barra de abas + gaveta "Mais" */}
     <nav className="tabbar" aria-label="Navegação">
       {TABS.map((t) => (
-        <Link key={t.href} href={t.href + q} className={isActive(t.href) ? "active" : ""}>
+        <Link key={t.href} href={t.href + q} className={isActive(t.href) ? "active" : ""} aria-current={isActive(t.href) ? "page" : undefined}>
           <Icon name={t.icon} />
           {t.label}
         </Link>
       ))}
-      <button className={moreActive || more ? "active" : ""} onClick={() => setMore(true)} aria-expanded={more}>
-        <Icon name="menu" />
-        Mais
-      </button>
     </nav>
     {more && (
       <div className="sheet-bg" onClick={(e) => e.target === e.currentTarget && setMore(false)}>
-        <div className="sheet" role="dialog" aria-modal="true" aria-label="Mais opções">
+        <div className="sheet" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="sheet-grip" />
           <div className="brand">
             <Avatar name={user.name} color={me?.color ?? "#2563eb"} size="lg" />
@@ -216,7 +216,7 @@ export function Sidebar({
             </div>
           </div>
           <nav className="nav" onClick={() => setMore(false)}>
-            {REST.map((i) => (
+            {ALL.map((i) => (
               <Link key={i.href} href={i.href + q} className={isActive(i.href) ? "active" : ""}>
                 <Icon name={i.icon} />
                 {i.label}
@@ -255,6 +255,9 @@ export function Sidebar({
               <Icon name="plus" /> Novo grupo
             </button>
             <div className="sep" />
+            <button onClick={() => { setMore(false); setSettings(true); }}>
+              <Icon name="settings" /> Configurações
+            </button>
             <button onClick={logout}>
               <Icon name="logout" /> Sair
             </button>
@@ -263,6 +266,7 @@ export function Sidebar({
         </div>
       </div>
     )}
+    {settings && <SettingsModal onClose={() => setSettings(false)} />}
     </>
   );
 }

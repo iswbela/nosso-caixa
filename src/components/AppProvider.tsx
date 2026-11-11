@@ -44,6 +44,12 @@ interface Ctx {
   mutate: (method: string, url: string, data?: unknown, okMsg?: string) => Promise<boolean>;
   /** Muda a cada alteração feita pelo app (formulário fechado ou mutate): dados buscados no cliente recarregam. */
   rev: number;
+  /** Celular: menu lateral ("Mais") aberto pelo botão do topo. */
+  menuOpen: boolean;
+  setMenuOpen: (v: boolean) => void;
+  /** Celular: troca o botão + pelo chat de lançamento rápido. */
+  chatbot: boolean;
+  setChatbot: (v: boolean) => void;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -61,6 +67,7 @@ export function AppProvider({
   cards,
   contacts,
   startMonth,
+  initialChatbot,
   children,
 }: {
   viewerId: string;
@@ -69,6 +76,7 @@ export function AppProvider({
   cards: CardLite[];
   contacts: ContactLite[];
   startMonth: number;
+  initialChatbot: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -78,6 +86,13 @@ export function AppProvider({
   const [form, setForm] = useState<FormRequest | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [chatbot, setChatbotState] = useState(initialChatbot);
+
+  const setChatbot = useCallback((v: boolean) => {
+    setChatbotState(v);
+    document.cookie = `nc_chatbot=${v ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+  }, []);
 
   const toast = useCallback((m: string) => {
     setMsg(m);
@@ -126,8 +141,12 @@ export function AppProvider({
       toast,
       mutate,
       rev,
+      menuOpen,
+      setMenuOpen,
+      chatbot,
+      setChatbot,
     }),
-    [viewerId, isOwner, people, cards, contacts, month, startMonth, setMonth, toast, mutate, rev],
+    [viewerId, isOwner, people, cards, contacts, month, startMonth, setMonth, toast, mutate, rev, menuOpen, chatbot, setChatbot],
   );
 
   return (

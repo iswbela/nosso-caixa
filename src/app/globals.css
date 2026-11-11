@@ -772,3 +772,79 @@ a.plan-card:hover { border-color: var(--blue); }
   .choice { min-height: 44px; }
   .wiz-foot .btn { height: 44px; flex: 1; }
 }
+
+/* ------------------------------------------------------------ celular: topo em cartões, abas flutuantes e botão + */
+.m-only, .add-fab { display: none; }
+.add-options { display: flex; flex-direction: column; gap: 8px; padding: 8px 20px 20px; }
+.add-options button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); text-align: left; }
+.add-options button:hover { background: var(--panel-2); }
+.add-options b { display: block; font-size: 14px; font-weight: 600; }
+.add-options small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.add-ico { width: 40px; height: 40px; border-radius: 12px; background: var(--blue-soft); color: var(--blue); display: grid; place-items: center; flex: none; }
+.add-ico svg { width: 20px; height: 20px; }
+.add-go { width: 16px; height: 16px; color: var(--faint); flex: none; }
+.settings-row { padding: 14px; border: 1px solid var(--border); border-radius: 14px; }
+.settings-row .switch { font-size: 14px; font-weight: 600; align-items: center; justify-content: space-between; flex-direction: row-reverse; }
+.settings-row .switch small { font-weight: 400; font-size: 12px; margin-top: 2px; }
+.settings-row .switch input { width: 44px; height: 26px; }
+.settings-row .switch input::after { width: 22px; height: 22px; }
+.settings-row .switch input:checked::after { transform: translateX(18px); }
+
+@media (max-width: 900px) {
+  .desk-only, .m-hide { display: none !important; }
+  .shell { padding: 12px 12px calc(104px + env(safe-area-inset-bottom)); gap: 12px; }
+  .main { gap: 12px; }
+  .panel { border-radius: 20px; }
+
+  /* topo: menu, grupo e sino */
+  .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 10px 12px 10px 8px; min-height: 68px; }
+  .m-menu { display: grid; width: 42px; height: 42px; color: var(--text); }
+  .m-menu svg { width: 22px; height: 22px; }
+  .m-brand-wrap { display: block; position: relative; min-width: 0; }
+  .m-brand { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; border: 0; background: none; padding: 4px; border-radius: 12px; text-align: left; -webkit-tap-highlight-color: transparent; }
+  .m-brand:active { background: var(--panel-2); }
+  .m-brand .avatars { flex: none; }
+  .m-brand .avatar.lg { width: 32px; height: 32px; font-size: 13px; border: 2px solid var(--panel); }
+  .m-brand .brand-name { display: block; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m-brand .brand-sub { display: block; font-size: 12px; }
+  .m-user-menu { top: calc(100% + 8px); left: 0; width: 260px; }
+  .m-user-menu button, .m-user-menu a { padding: 11px 10px; font-size: 14px; gap: 10px; }
+  .m-user-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+  .m-user-head b { display: block; font-size: 14px; }
+  .m-user-head small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .bell { width: 46px; height: 46px; border-radius: 14px; }
+  .topbar .bell svg { width: 20px; height: 20px; }
+  .topbar .bell .badge { top: -5px; right: -5px; min-width: 20px; height: 20px; font-size: 10.5px; border-radius: 10px; }
+  .menu.down.bell-menu { top: 86px; }
+
+  /* mês em cartão próprio */
+  .m-month { display: block; padding: 14px 12px; }
+  .m-month .month-nav { display: flex; align-items: center; gap: 4px; }
+  .m-month .month-title { font-size: 26px; font-weight: 700; padding-left: 10px; }
+  .m-month .month-title .yr { font-weight: 500; }
+  .m-month .month-title svg { width: 16px; height: 16px; }
+  .m-month .icon-btn svg { width: 18px; height: 18px; }
+
+  /* barra de abas flutuante, com o botão + (ou o chat) à direita */
+  .tabbar {
+    grid-template-columns: repeat(4, 1fr); left: 12px; right: 88px; bottom: calc(12px + env(safe-area-inset-bottom));
+    height: 68px; padding: 6px; border-radius: 999px; border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: 0 10px 30px rgba(16, 24, 40, .14);
+  }
+  .tabbar a { justify-content: center; gap: 3px; padding: 0 2px; border-radius: 999px; font-size: 11px; color: var(--muted); }
+  .tabbar svg { width: 21px; height: 21px; }
+  .tabbar .active { background: var(--text); color: var(--panel); font-weight: 600; }
+
+  .add-fab, .fab { position: fixed; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); width: 64px; height: 64px; border-radius: 50%; z-index: 60; }
+  .add-fab { display: grid; place-items: center; border: 0; background: var(--blue); color: #fff; box-shadow: 0 10px 24px color-mix(in srgb, var(--blue) 40%, transparent); -webkit-tap-highlight-color: transparent; }
+  .add-fab:active { transform: scale(.96); }
+  .add-fab svg { width: 28px; height: 28px; }
+  .fab svg { width: 26px; height: 26px; }
+  .chat-pop { bottom: calc(92px + env(safe-area-inset-bottom)); height: min(540px, calc(100dvh - 120px - env(safe-area-inset-bottom))); }
+  .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .add-options { padding: 6px 16px 18px; }
+}
+@media (max-width: 380px) {
+  .m-month .month-title { font-size: 22px; }
+  .tabbar a { font-size: 10px; }
+}
