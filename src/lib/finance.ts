@@ -56,6 +56,8 @@ export interface PurchaseIn {
   contactId?: string | null;
   /** Parte da pessoa, em % (50 ou 100). */
   contactPercent?: number;
+  /** Quando a compra foi feita (a data que aparece na fatura). */
+  purchasedAt?: Date;
   /**
    * Lançamento só de controle: o valor já está dentro de outra compra da fatura (ex.: fatura importada),
    * então não soma na fatura nem no limite. Continua valendo para o que a pessoa deve.

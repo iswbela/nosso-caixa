@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { CreditCard } from "@/components/CreditCard";
 import type { CardData, PurchaseData } from "@/components/Forms";
@@ -14,7 +14,28 @@ import { monthLabel, monthShortLabel } from "@/lib/month";
 import { contactPart, ownCost, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
 
-type Item = { purchase: PurchaseData; amount: number; index: number; total: number };
+/** `day`: data da compra (AAAA-MM-DD), usada para agrupar a lista por dia */
+type Item = { purchase: PurchaseData; day: string; amount: number; index: number; total: number };
+
+const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+/** "25 de Outubro" (com o ano quando não é o ano corrente) */
+function dayLabel(day: string) {
+  const [y, mo, d] = day.split("-").map(Number);
+  const label = `${d} de ${MONTHS[mo - 1]}`;
+  return y === new Date().getFullYear() ? label : `${label} de ${y}`;
+}
+
+/** Agrupa os itens por dia, do mais recente para o mais antigo (mantendo a ordem dentro do dia). */
+function byDay(items: Item[]) {
+  const groups = new Map<string, Item[]>();
+  for (const i of [...items].sort((a, b) => b.day.localeCompare(a.day))) {
+    const g = groups.get(i.day);
+    if (g) g.push(i);
+    else groups.set(i.day, [i]);
+  }
+  return [...groups];
+}
 type Card = ReturnType<typeof cardSummary> & {
   raw: CardData & { pluggyAccountId?: string | null };
   paid: boolean;
@@ -212,7 +233,12 @@ export function CardsView({
                         </td>
                       </tr>
                     )}
-                    {items.map((i) => (
+                    {byDay(items).map(([day, group]) => (
+                      <Fragment key={day}>
+                        <tr className="day-row">
+                          <td colSpan={cols}>{dayLabel(day)}</td>
+                        </tr>
+                        {group.map((i) => (
                       <tr key={i.purchase.id}>
                         <td style={{ fontWeight: 600 }}>
                           {i.purchase.description}
@@ -249,6 +275,8 @@ export function CardsView({
                           </div>
                         </td>
                       </tr>
+                        ))}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
