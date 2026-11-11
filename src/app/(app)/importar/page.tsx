@@ -40,6 +40,7 @@ export default async function ImportPage() {
           shared: p.shared,
           contactId: p.contactId,
           contactPercent: p.contactPercent,
+          offInvoice: p.offInvoice,
           dateLabel: day.format(p.purchasedAt),
         })),
       }))}

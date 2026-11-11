@@ -23,8 +23,13 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Lançar pelo chat**: botão flutuante em todas as telas. Frases livres, em qualquer ordem:
   `mcdonalds 47 hoje`, `ontem uber 23,90`, `tênis 600 em 3x terça`. Citar uma pessoa cadastrada
   divide o gasto com ela: `mcdonalds 47 hj maria clara` (use `100%` ou `metade` para mudar a divisão).
+  Dividir é categorizar, não lançar de novo: se a compra já está na fatura (mesmo valor, data próxima),
+  o chat só marca a divisão nela e o total da fatura não muda.
 - **Pessoas**: cadastro de quem divide gastos com você sem fazer parte do grupo, com divisão padrão
-  (meio a meio ou 100%) e o quanto cada uma deve nas faturas do mês, com filtro por texto nos gastos.
+  (meio a meio ou 100%) e o quanto cada uma deve no mês, com filtro por texto nos gastos.
+- **Fora da fatura**: um gasto dividido com uma pessoa pode ser só de controle ("Não somar na fatura"),
+  para quando o valor já está dentro de outra compra (ex.: fatura importada). Ele conta no que a pessoa
+  deve, mas não entra no total da fatura nem no limite do cartão.
 - **Importar fatura** (CSV ou OFX, formato Nubank): prévia com renomear, divisão por gasto e aviso de
   duplicados. Cada importação entra em um cartão e fica no histórico, onde pode ser desfeita e refeita
   sem apagar nada.

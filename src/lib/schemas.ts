@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DASH_WIDGETS } from "./widgets.ts";
+import { CARD_NETWORKS, isDesignKey } from "./card-designs.ts";
 
 const cents = z.number({ invalid_type_error: "Valor inválido" }).int().min(0, "Valor não pode ser negativo").max(10_000_000_000);
 const month = z.number().int().min(2000 * 12).max(2200 * 12);
@@ -47,6 +48,8 @@ export const incomeSchema = z.object({
   amount: cents,
   startMonth: month,
   endMonth: month.nullable().optional(),
+  thirteenth: z.boolean().optional(),
+  thirteenthMode: z.enum(["DECEMBER", "SPLIT"]).optional(),
 });
 
 export const cardSchema = z.object({
@@ -54,6 +57,9 @@ export const cardSchema = z.object({
   bank: text(40),
   name: z.string().trim().max(40).default(""),
   color,
+  design: z.string().max(40).refine(isDesignKey, "Versão de cartão inválida").default(""),
+  network: z.enum(CARD_NETWORKS).default(""),
+  last4: z.string().regex(/^(\d{4})?$/, "Informe os 4 últimos dígitos").default(""),
   closingDay: day,
   dueDay: day,
   limit: cents,
@@ -72,6 +78,8 @@ export const purchaseSchema = z.object({
   shared: z.boolean().default(false),
   contactId: z.string().min(1).nullable().optional(),
   contactPercent: splitPercent.optional(),
+  /** só controle: não soma na fatura (o valor já está em outra compra dela) */
+  offInvoice: z.boolean().optional(),
   purchasedAt: isoDay.transform(dayToDate).optional(),
 });
 

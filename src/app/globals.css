@@ -250,24 +250,47 @@ h1, h2, h3, p { margin: 0; }
 /* ------------------------------------------------------------ cartões */
 .card-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
 .card-actions .arrows { display: flex; gap: 6px; }
-.carousel { margin: 14px -22px 0 0; overflow: hidden; }
-.carousel-track { display: flex; gap: 10px; transition: transform .35s ease; }
+.carousel { margin: 14px -22px 0 0; padding: 4px 0 14px 4px; overflow: hidden; --ccard-w: 78%; }
+.carousel-track { display: flex; gap: 10px; transition: transform .35s ease; transform: translateX(calc(var(--i, 0) * -1 * (var(--ccard-w) + 10px))); }
+/* Cartão estilo carteira do celular: proporção fixa de cartão (85,6 x 54 mm) e conteúdo em cqw,
+   que escala junto com a largura. Assim o cartão não deforma com zoom nem em telas estreitas. */
 .ccard {
-  flex: none; width: 78%; aspect-ratio: 1.6; border-radius: 12px; padding: 14px 16px; color: #fff;
-  display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden;
-  box-shadow: 0 6px 18px rgba(0,0,0,.18); cursor: pointer; border: 0; text-align: left;
+  flex: none; width: var(--ccard-w, 100%); aspect-ratio: 1.586; border-radius: 4.6% / 7.3%; padding: 0; border: 0; color: #fff;
+  position: relative; overflow: hidden; container-type: inline-size; display: block; text-align: left; font: inherit;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 8px 20px rgba(0,0,0,.16); transition: transform .2s ease, box-shadow .2s ease;
 }
-.ccard::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(100deg, rgba(255,255,255,.035) 0 2px, transparent 2px 5px), linear-gradient(140deg, rgba(255,255,255,.16), transparent 45%, rgba(0,0,0,.25)); pointer-events: none; }
-.ccard > * { position: relative; }
-.ccard-top { display: flex; align-items: center; justify-content: space-between; }
-.ccard-bank { font-weight: 700; font-size: 14px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 5px; }
-.ccard-status { font-size: 9.5px; font-weight: 600; background: rgba(255,255,255,.16); padding: 3px 8px; border-radius: 999px; }
-.ccard-mid { display: flex; align-items: center; justify-content: space-between; }
-.ccard-name { letter-spacing: .38em; font-weight: 600; font-size: 11px; text-transform: uppercase; opacity: .92; }
-.ccard-chip { width: 34px; height: 25px; }
-.ccard-bottom { display: flex; justify-content: space-between; align-items: flex-end; }
-.ccard-bottom small { display: block; font-size: 8.5px; letter-spacing: .08em; opacity: .65; text-transform: uppercase; }
-.ccard-bottom b { font-size: 12.5px; }
+.ccard.full { width: 100%; }
+button.ccard { cursor: pointer; }
+button.ccard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.14), 0 12px 26px rgba(0,0,0,.2); }
+.ccard.full.selected { outline: 3px solid var(--blue); outline-offset: 2px; }
+.ccard::before { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,.13), rgba(255,255,255,0) 38%, rgba(0,0,0,.1)); pointer-events: none; }
+.ccard::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
+.ccard-face { position: absolute; inset: 0; padding: 6cqw 6.5cqw 5.5cqw; display: flex; flex-direction: column; justify-content: space-between; font-size: 4.4cqw; line-height: 1.25; }
+.ccard-top, .ccard-bottom { display: flex; justify-content: space-between; gap: 3cqw; min-width: 0; }
+.ccard-top { align-items: flex-start; }
+.ccard-bottom { align-items: flex-end; }
+.ccard-mark { font-size: 1em; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ccard-top .ccard-mark { font-size: 6.4cqw; }
+.ccard-top .ccard-mark[style] { font-size: calc(6.4cqw * var(--s, 1)); }
+.ccard-mark.badge { display: grid; place-items: center; width: 13cqw; height: 13cqw; border-radius: 2.6cqw; flex: none; }
+.ccard-status { font-size: 3.5cqw; font-weight: 600; background: color-mix(in srgb, currentColor 16%, transparent); padding: 1.1cqw 3cqw; border-radius: 999px; white-space: nowrap; flex: none; }
+.ccard-info { display: flex; flex-direction: column; gap: .6cqw; min-width: 0; }
+.ccard-info > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ccard-name { font-weight: 600; font-size: 4.2cqw; opacity: .95; }
+.ccard-num { font-size: 5.2cqw; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.ccard-meta { font-size: 3.5cqw; opacity: .78; }
+.ccard-net { flex: none; line-height: 1; }
+.ccard-net.mc { width: 15cqw; height: auto; display: block; }
+.ccard-net.visa { font-size: 7.4cqw; font-weight: 800; font-style: italic; letter-spacing: -.02em; }
+.ccard-net.elo { font-size: 8cqw; font-weight: 800; letter-spacing: -.04em; }
+.ccard-net.amex { font-size: 3.8cqw; font-weight: 800; letter-spacing: .04em; border: .5cqw solid currentColor; border-radius: 1.2cqw; padding: 1.2cqw 1.6cqw; }
+/* seletor de versão no formulário */
+.card-preview { display: flex; justify-content: center; padding: 4px 0 2px; }
+.card-preview .ccard { width: min(100%, 270px); }
+.versions { display: flex; flex-wrap: wrap; gap: 8px; }
+.version-opt { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 6px; border-radius: 999px; border: 1px solid var(--border-2); background: var(--panel); font-size: 12px; }
+.version-opt i { width: 34px; height: 22px; border-radius: 5px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.version-opt.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue); font-weight: 600; }
 .section-label { font-size: 10.5px; letter-spacing: .07em; color: var(--muted); text-transform: uppercase; font-weight: 600; margin: 26px 0 12px; }
 .invoices { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; height: 170px; }
 .invoice-box { background: var(--panel-2); border-radius: 10px; border: 1.5px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px 6px; position: relative; overflow: hidden; }
@@ -419,7 +442,7 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
 .bubble.bot { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
 .bubble.warn { background: var(--amber-soft); border-color: transparent; }
 .bubble.saved { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.bubble.saved .btn { margin: 4px 0 -2px -9px; }
+.saved-actions { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 4px 0 -2px -9px; }
 .saved-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .saved-top svg { color: var(--green); flex: none; }
 .bubble.undone { opacity: .6; }
@@ -544,8 +567,7 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
   .bill-row { padding: 13px 0; }
   .check-circle { width: 22px; height: 22px; }
   .bill-list { max-height: 300px; }
-  .ccard { width: 86%; }
-  .carousel-track { transform: translateX(calc(var(--i, 0) * -1 * (86% + 10px))) !important; }
+  .carousel { --ccard-w: 86%; }
   .invoices { height: 150px; }
   .tiles { grid-template-columns: 1fr 1fr; gap: 12px 10px; }
   .highlights { grid-template-columns: 1fr; gap: 10px; }

@@ -107,7 +107,7 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
       <section className="panel page-head">
         <div>
           <h1>Pessoas</h1>
-          <p>Pessoas de fora do grupo com quem você divide gastos do cartão, e quanto cada uma deve nas faturas de {monthLabel(month).toLowerCase()}.</p>
+          <p>Pessoas de fora do grupo com quem você divide gastos do cartão, e quanto cada uma deve em {monthLabel(month).toLowerCase()}.</p>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setForm({})}>
@@ -185,7 +185,17 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
                           )}
                           {items.map((i) => (
                             <tr key={i.purchase.id}>
-                              <td style={{ fontWeight: 600 }}>{i.purchase.description}</td>
+                              <td style={{ fontWeight: 600 }}>
+                                {i.purchase.description}
+                                {i.purchase.offInvoice && (
+                                  <>
+                                    {" "}
+                                    <span className="pill gray" title="Lançamento de controle: não soma na fatura">
+                                      Fora da fatura
+                                    </span>
+                                  </>
+                                )}
+                              </td>
                               <td className="muted">{cards.find((k) => k.id === i.purchase.cardId)?.label ?? "Cartão arquivado"}</td>
                               <td className="muted">{i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}</td>
                               <td>
@@ -208,7 +218,7 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
                     {filtering && items.length > 0 && (
                       <div className="filter-summary" aria-live="polite">
                         <span>
-                          {items.length} de {c.items.length} gastos · <b>{brl(items.reduce((s, i) => s + i.amount, 0))}</b> na fatura
+                          {items.length} de {c.items.length} gastos · <b>{brl(items.reduce((s, i) => s + (i.purchase.offInvoice ? 0 : i.amount), 0))}</b> na fatura
                         </span>
                         <span>
                           {firstName(c.name)} deve nesses gastos: <b>{brl(items.reduce((s, i) => s + i.part, 0))}</b>

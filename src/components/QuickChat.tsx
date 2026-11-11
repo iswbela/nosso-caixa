@@ -14,6 +14,20 @@ import { firstName } from "./Share";
 
 // Chat flutuante de lançamentos: um botão no canto que abre uma janela pequena.
 
+type Payload = {
+  cardId: string;
+  description: string;
+  amount: number;
+  installments: number;
+  firstMonth: number;
+  recurring: false;
+  shared: boolean;
+  contactId: string | null;
+  contactPercent: number | undefined;
+  purchasedAt: string;
+};
+/** Resposta do servidor: "matched" = a compra já estava na fatura e só recebeu a divisão. */
+type Result = { id: string; outcome: "created" | "matched"; description: string; firstMonth: number; offInvoice: boolean };
 type Saved = {
   id: number;
   from: "bot";
@@ -23,6 +37,12 @@ type Saved = {
   invoice: number;
   purchaseId: string;
   share: { name: string; percent: number; part: number } | null;
+  outcome: "created" | "matched";
+  /** nome da compra na fatura (o que já estava lá, quando só marcou a divisão) */
+  title: string;
+  /** lançamento de controle: não somou na fatura */
+  offInvoice: boolean;
+  payload: Payload;
   undone?: boolean;
 };
 type Msg = { id: number; from: "user"; text: string } | { id: number; from: "bot"; kind: "error"; text: string } | Saved;
@@ -96,28 +116,35 @@ export function QuickChat() {
     const percent = contact ? (r.entry.percent ?? contact.defaultPercent) : 0;
     const entry = { ...r.entry, shared: !contact && (r.entry.shared || group) };
     const invoice = invoiceMonthFor(card, entry.date);
+    const payload: Payload = {
+      cardId: card.id,
+      description: entry.description,
+      amount: entry.amount,
+      installments: entry.installments,
+      firstMonth: invoice,
+      recurring: false,
+      shared: entry.shared,
+      contactId: contact?.id ?? null,
+      contactPercent: contact ? percent : undefined,
+      purchasedAt: entry.date,
+    };
     setBusy(true);
     try {
-      const p = await api<{ id: string }>("POST", "/api/purchases", {
-        cardId: card.id,
-        description: entry.description,
-        amount: entry.amount,
-        installments: entry.installments,
-        firstMonth: invoice,
-        recurring: false,
-        shared: entry.shared,
-        contactId: contact?.id ?? null,
-        contactPercent: contact ? percent : undefined,
-        purchasedAt: entry.date,
-      });
+      // citando uma pessoa, o servidor primeiro procura a compra na fatura: se já está lá, só marca a divisão
+      const p = await api<Result>("POST", "/api/purchases", { ...payload, reconcile: Boolean(contact) });
+      const matched = p.outcome === "matched";
       push({
         from: "bot",
         kind: "saved",
         entry,
         card: card.label,
-        invoice,
+        invoice: matched && entry.installments === 1 ? p.firstMonth : invoice,
         purchaseId: p.id,
         share: contact ? { name: contact.name, percent, part: contactPart({ contactId: contact.id, contactPercent: percent }, entry.amount) } : null,
+        outcome: p.outcome,
+        title: matched ? p.description : entry.description,
+        offInvoice: p.offInvoice,
+        payload,
       });
       router.refresh();
     } catch (err) {
@@ -128,15 +155,36 @@ export function QuickChat() {
     }
   }
 
-  async function undo(m: Saved) {
+  const patchMsg = (m: Saved, patch: Partial<Saved>) => setMsgs((cur) => cur.map((x) => (x.id === m.id ? { ...m, ...patch } : x)));
+  const untag = (m: Saved) => api("PATCH", `/api/purchases/${m.purchaseId}`, { shared: false, contactId: null });
+
+  async function act(fn: () => Promise<void>) {
     try {
-      await api("DELETE", `/api/purchases/${m.purchaseId}`);
-      setMsgs((cur) => cur.map((x) => (x.id === m.id ? { ...m, undone: true } : x)));
+      await fn();
       router.refresh();
     } catch (err) {
       toast((err as Error).message);
     }
   }
+  /** Desfaz: apaga a compra criada ou, se ela já estava na fatura, só tira a divisão. */
+  const undo = (m: Saved) =>
+    act(async () => {
+      if (m.outcome === "matched") await untag(m);
+      else await api("DELETE", `/api/purchases/${m.purchaseId}`);
+      patchMsg(m, { undone: true });
+    });
+  /** A compra achada na fatura era outra: tira a divisão dela e lança esta como compra nova. */
+  const asNew = (m: Saved) =>
+    act(async () => {
+      await untag(m);
+      const p = await api<Result>("POST", "/api/purchases", { ...m.payload, offInvoice: false });
+      patchMsg(m, { outcome: "created", purchaseId: p.id, title: m.entry.description, invoice: m.payload.firstMonth, offInvoice: false });
+    });
+  const toggleOff = (m: Saved) =>
+    act(async () => {
+      await api("PATCH", `/api/purchases/${m.purchaseId}`, { offInvoice: !m.offInvoice });
+      patchMsg(m, { offInvoice: !m.offInvoice });
+    });
 
   const example = contacts[0] ? `mcdonalds 47 hj ${contacts[0].name.toLowerCase()}` : null;
 
@@ -181,7 +229,10 @@ export function QuickChat() {
                   </div>
                   <small>
                     {contacts.length > 0 ? (
-                      <>Para dividir, cite a pessoa: {contacts.map((c) => firstName(c.name)).slice(0, 3).join(", ")}. Use “100%” ou “metade” para mudar a divisão.</>
+                      <>
+                        Para dividir, cite a pessoa: {contacts.map((c) => firstName(c.name)).slice(0, 3).join(", ")}. Use “100%” ou “metade” para mudar a divisão. Se a
+                        compra já estiver na fatura, só marco a divisão, sem lançar de novo.
+                      </>
                     ) : (
                       <>
                         Para dividir um gasto com alguém, cadastre a pessoa em{" "}
@@ -206,7 +257,7 @@ export function QuickChat() {
                     <div key={m.id} className={`bubble bot saved${m.undone ? " undone" : ""}`}>
                       <div className="saved-top">
                         <Icon name={m.undone ? "x" : "check"} width={15} height={15} />
-                        <b>{m.entry.description}</b>
+                        <b>{m.title}</b>
                         <span className="money">{brl(m.entry.amount)}</span>
                       </div>
                       <div className="label">
@@ -221,12 +272,32 @@ export function QuickChat() {
                           {firstName(m.share.name)} {brl(m.share.part)}
                         </div>
                       )}
+                      {m.outcome === "matched" && <div className="label">Essa compra já estava na fatura: só marquei a divisão, sem lançar de novo. O total da fatura não mudou.</div>}
+                      {m.outcome === "created" && m.share && (
+                        <div className="label">
+                          {m.offInvoice
+                            ? "Não somei na fatura: ela já foi importada até essa data e o valor já está nela. Só conta no que a pessoa deve."
+                            : "Somei na fatura como compra nova."}
+                        </div>
+                      )}
                       {m.undone ? (
-                        <div className="label">Lançamento desfeito.</div>
+                        <div className="label">{m.outcome === "matched" ? "Divisão desfeita." : "Lançamento desfeito."}</div>
                       ) : (
-                        <button type="button" className="btn sm ghost" onClick={() => undo(m)}>
-                          Desfazer
-                        </button>
+                        <div className="saved-actions">
+                          <button type="button" className="btn sm ghost" onClick={() => undo(m)}>
+                            Desfazer
+                          </button>
+                          {m.outcome === "matched" && (
+                            <button type="button" className="btn sm ghost" onClick={() => asNew(m)}>
+                              É outra compra
+                            </button>
+                          )}
+                          {m.outcome === "created" && m.share && (
+                            <button type="button" className="btn sm ghost" onClick={() => toggleOff(m)}>
+                              {m.offInvoice ? "Somar na fatura" : "Não somar na fatura"}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   ),
