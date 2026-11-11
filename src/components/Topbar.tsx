@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { MONTHS, MONTHS_SHORT, monthYear, toMonth } from "@/lib/month";
 import { brl } from "@/lib/money";
 import { alertDueLabel } from "@/lib/alerts";
 import { api } from "@/lib/client";
 import { Icon } from "./Icons";
 import { useApp } from "./AppProvider";
+import { Avatar } from "./ui";
+import { SettingsModal } from "./MobileAdd";
 
 interface Notice {
   key: string;
@@ -38,43 +41,13 @@ function useOutside(open: boolean, close: () => void) {
   return ref;
 }
 
-export function Topbar() {
-  const { month, startMonth, setMonth, openForm, mutate, rev } = useApp();
-  const pathname = usePathname();
+function MonthNav({ className }: { className: string }) {
+  const { month, startMonth, setMonth } = useApp();
   const [picker, setPicker] = useState(false);
   const [pickYear, setPickYear] = useState(monthYear(month));
-  const [add, setAdd] = useState(false);
-  const [bell, setBell] = useState(false);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const [alerts, setAlerts] = useState<AlertNotice[]>([]);
   const pickRef = useOutside(picker, () => setPicker(false));
-  const addRef = useOutside(add, () => setAdd(false));
-  const bellRef = useOutside(bell, () => setBell(false));
-
-  useEffect(() => {
-    api<{ items: Notice[]; alerts: AlertNotice[] }>("GET", `/api/notifications`)
-      .then((r) => {
-        setNotices(r.items);
-        setAlerts(r.alerts ?? []);
-      })
-      .catch(() => {
-        setNotices([]);
-        setAlerts([]);
-      });
-  }, [pathname, month, rev]);
-  const total = notices.length + alerts.length;
-
-  const items: { label: string; type: "bill" | "purchase" | "income" | "card" | "alert" }[] = [
-    { label: "Conta", type: "bill" },
-    { label: "Compra no cartão", type: "purchase" },
-    { label: "Renda", type: "income" },
-    { label: "Cartão", type: "card" },
-    { label: "Alerta de gasto", type: "alert" },
-  ];
-
   return (
-    <header className="panel topbar">
-      <div className="month-nav" ref={pickRef} style={{ position: "relative" }}>
+      <div className={`month-nav ${className}`} ref={pickRef} style={{ position: "relative" }}>
         <button className="icon-btn" onClick={() => setMonth(month - 1)} aria-label="Mês anterior">
           <Icon name="left" />
         </button>
@@ -141,6 +114,94 @@ export function Topbar() {
         )}
       </div>
 
+  );
+}
+
+export function Topbar({ user, group }: { user: { id: string; name: string; email: string }; group: { id: string; name: string } }) {
+  const { month, setMonth, openForm, mutate, rev, people, viewerId, setMenuOpen } = useApp();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [add, setAdd] = useState(false);
+  const [userMenu, setUserMenu] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const userRef = useOutside(userMenu, () => setUserMenu(false));
+  const [bell, setBell] = useState(false);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [alerts, setAlerts] = useState<AlertNotice[]>([]);
+  const addRef = useOutside(add, () => setAdd(false));
+  const bellRef = useOutside(bell, () => setBell(false));
+
+  useEffect(() => {
+    api<{ items: Notice[]; alerts: AlertNotice[] }>("GET", `/api/notifications`)
+      .then((r) => {
+        setNotices(r.items);
+        setAlerts(r.alerts ?? []);
+      })
+      .catch(() => {
+        setNotices([]);
+        setAlerts([]);
+      });
+  }, [pathname, month, rev]);
+  const total = notices.length + alerts.length;
+  const me = people.find((p) => p.userId === viewerId);
+  const subtitle = people.length === 1 ? "Finanças pessoais" : people.length === 2 ? "Finanças em casal" : "Finanças em grupo";
+
+  async function logout() {
+    await api("POST", "/api/auth/logout");
+    router.push("/login");
+    router.refresh();
+  }
+
+  const items: { label: string; type: "bill" | "purchase" | "income" | "card" | "alert" }[] = [
+    { label: "Conta", type: "bill" },
+    { label: "Compra no cartão", type: "purchase" },
+    { label: "Renda", type: "income" },
+    { label: "Cartão", type: "card" },
+    { label: "Alerta de gasto", type: "alert" },
+  ];
+
+  return (
+    <>
+    <header className="panel topbar">
+      <button className="icon-btn m-only m-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menu">
+        <Icon name="menu" />
+      </button>
+      <div className="m-only m-brand-wrap" ref={userRef}>
+        <button className="m-brand" onClick={() => setUserMenu((o) => !o)} aria-expanded={userMenu} aria-haspopup="menu">
+          <span className="avatars">
+            {people.slice(0, 3).map((p) => (
+              <Avatar key={p.userId} name={p.name} color={p.color} size="lg" />
+            ))}
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <span className="brand-name">{group.name}</span>
+            <span className="brand-sub">{subtitle}</span>
+          </span>
+        </button>
+        {userMenu && (
+          <div className="menu m-user-menu" role="menu">
+            <div className="m-user-head">
+              <Avatar name={user.name} color={me?.color ?? "#2563eb"} size="lg" />
+              <span style={{ minWidth: 0 }}>
+                <b>{user.name}</b>
+                <small>{user.email}</small>
+              </span>
+            </div>
+            <div className="sep" />
+            <button role="menuitem" onClick={() => { setUserMenu(false); setSettings(true); }}>
+              <Icon name="settings" width={16} height={16} /> Configurações
+            </button>
+            <Link role="menuitem" href="/casa#convidar" onClick={() => setUserMenu(false)}>
+              <Icon name="link" width={16} height={16} /> Convidar pessoa
+            </Link>
+            <div className="sep" />
+            <button role="menuitem" onClick={logout}>
+              <Icon name="logout" width={16} height={16} /> Sair
+            </button>
+          </div>
+        )}
+      </div>
+      <MonthNav className="desk-only" />
       <div className="top-actions">
         <div ref={bellRef} style={{ position: "relative" }}>
           <button className="bell" onClick={() => setBell((b) => !b)} aria-label={`${total} avisos`}>
@@ -228,7 +289,7 @@ export function Topbar() {
           )}
         </div>
 
-        <div ref={addRef} style={{ position: "relative" }}>
+        <div ref={addRef} className="desk-only" style={{ position: "relative" }}>
           <div className="split-btn">
             <button onClick={() => openForm({ type: "bill" })} aria-label="Adicionar conta">
               +<span className="label-long"> Adicionar</span>
@@ -255,5 +316,10 @@ export function Topbar() {
         </div>
       </div>
     </header>
+    <div className="panel m-month m-only">
+      <MonthNav className="" />
+    </div>
+    {settings && <SettingsModal onClose={() => setSettings(false)} />}
+    </>
   );
 }

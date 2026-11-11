@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { requireContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { startMonthOf } from "@/lib/data";
@@ -6,6 +7,7 @@ import { AppProvider } from "@/components/AppProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { QuickChat } from "@/components/QuickChat";
+import { MobileAdd } from "@/components/MobileAdd";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireContext();
@@ -30,21 +32,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     };
   });
 
+  const chatbot = (await cookies()).get("nc_chatbot")?.value === "1";
+  const user = { id: ctx.user.id, name: ctx.user.name, email: ctx.user.email };
+  const group = { id: ctx.groupId, name: ctx.groups.find((g) => g.id === ctx.groupId)?.name ?? "" };
+
   return (
     <Suspense>
-      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)}>
+      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)} initialChatbot={chatbot}>
         <div className="shell">
-          <Sidebar
-            user={{ id: ctx.user.id, name: ctx.user.name, email: ctx.user.email }}
-            group={{ id: ctx.groupId, name: ctx.groups.find((g) => g.id === ctx.groupId)?.name ?? "" }}
-            groups={ctx.groups}
-          />
+          <Sidebar user={user} group={group} groups={ctx.groups} />
           <main className="main">
-            <Topbar />
+            <Topbar user={user} group={group} />
             {children}
           </main>
         </div>
         <QuickChat />
+        <MobileAdd />
       </AppProvider>
     </Suspense>
   );

@@ -61,7 +61,7 @@ function dayLabel(iso: string): string {
 }
 
 export function QuickChat() {
-  const { cards, contacts, people, toast } = useApp();
+  const { cards, contacts, people, toast, chatbot } = useApp();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [cardId, setCardId] = useState(cards[0]?.id ?? "");
@@ -191,7 +191,7 @@ export function QuickChat() {
   return (
     <>
       {open && (
-        <section className="chat-pop panel" role="dialog" aria-label="Lançar gasto">
+        <section className={`chat-pop panel${chatbot ? "" : " m-hide"}`} role="dialog" aria-label="Lançar gasto">
           <header className="chat-head">
             <b>Lançar gasto</b>
             {cards.length > 0 && (
@@ -330,7 +330,7 @@ export function QuickChat() {
           )}
         </section>
       )}
-      <button className={`fab${open ? " open" : ""}`} onClick={() => setOpen((o) => !o)} aria-label={open ? "Fechar lançamento de gasto" : "Lançar gasto"} aria-expanded={open}>
+      <button className={`fab${open ? " open" : ""}${chatbot ? "" : " m-hide"}`} onClick={() => setOpen((o) => !o)} aria-label={open ? "Fechar lançamento de gasto" : "Lançar gasto"} aria-expanded={open}>
         <Icon name={open ? "x" : "chat"} />
       </button>
     </>
