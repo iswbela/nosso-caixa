@@ -1,13 +1,12 @@
 import { requireContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { loadGroup, startMonth } from "@/lib/data";
+import { loadGroup, pageMonth } from "@/lib/data";
 import { incomeOf, shareFractions } from "@/lib/finance";
-import { parseMonthKey } from "@/lib/month";
 import { IncomeView } from "./IncomeView";
 
 export default async function IncomePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const ctx = await requireContext();
-  const m = parseMonthKey((await searchParams).m) ?? (await startMonth(ctx.groupId, ctx.user.id));
+  const { m } = await pageMonth(ctx.groupId, ctx.user.id, (await searchParams).m);
   const { group, data, people } = await loadGroup(ctx.groupId, m);
   const terminations = await prisma.termination.findMany({
     where: { groupId: ctx.groupId },

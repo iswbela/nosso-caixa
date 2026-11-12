@@ -1,15 +1,14 @@
 import { requireContext } from "@/lib/auth";
-import { loadGroup, startMonth } from "@/lib/data";
+import { loadGroup, pageMonth } from "@/lib/data";
 import { prisma } from "@/lib/db";
 import { dashboard } from "@/lib/finance";
 import { categoryBreakdown, commitments, outlook, type Insights } from "@/lib/insights";
-import { parseMonthKey } from "@/lib/month";
 import { dashCards } from "@/lib/widgets";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const ctx = await requireContext();
-  const m = parseMonthKey((await searchParams).m) ?? (await startMonth(ctx.groupId, ctx.user.id));
+  const { m } = await pageMonth(ctx.groupId, ctx.user.id, (await searchParams).m);
   const slots = dashCards(ctx.membership.dashboardCards);
   const [{ group, data }, reserve] = await Promise.all([
     loadGroup(ctx.groupId, m),

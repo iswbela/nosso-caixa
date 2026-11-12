@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { autoTrackingStart, openInvoiceMonth, type GroupData } from "./finance";
+import { parseMonthKey } from "./month";
 
 /** Compras que contam: as de faturas importadas e depois desfeitas ficam de fora. */
 export const ACTIVE_PURCHASE = { OR: [{ importId: null }, { import: { undoneAt: null } }] };
@@ -87,4 +88,33 @@ export function startMonthOf(cards: { ownerId: string; closingDay: number; dueDa
 export async function startMonth(groupId: string, userId: string): Promise<number> {
   const cards = await prisma.card.findMany({ where: { groupId, archived: false }, select: { ownerId: true, closingDay: true, dueDay: true } });
   return startMonthOf(cards, userId);
+}
+
+/**
+ * Primeiro mês que as telas mostram: o da primeira fatura importada dos cartões da pessoa
+ * (ou o início do acompanhamento escolhido, se for depois). Sem fatura própria, o início do
+ * acompanhamento, que aí é o mês em que ela entrou no grupo. Antes disso o app não conhece as despesas.
+ */
+export async function firstMonth(groupId: string, userId: string): Promise<number | null> {
+  const [mm, cards, own] = await Promise.all([
+    prisma.membership.findFirst({ where: { groupId, userId }, select: { trackingStart: true, createdAt: true } }),
+    prisma.card.findMany({ where: { groupId }, select: { ownerId: true, closingDay: true, dueDay: true } }),
+    prisma.statementImport.findFirst({
+      where: { groupId, undoneAt: null, card: { ownerId: userId } },
+      orderBy: { invoiceMonth: "asc" },
+      select: { invoiceMonth: true },
+    }),
+  ]);
+  if (!mm) return null;
+  if (own) return Math.max(own.invoiceMonth, mm.trackingStart ?? -Infinity);
+  if (mm.trackingStart != null) return mm.trackingStart;
+  const mine = cards.filter((c) => c.ownerId === userId);
+  return openInvoiceMonth(mine.length ? mine : cards, todayKey.format(mm.createdAt));
+}
+
+/** Mês da tela: o pedido na URL ou o da fatura aberta, nunca antes da primeira fatura importada. */
+export async function pageMonth(groupId: string, userId: string, raw: string | undefined) {
+  const [first, start] = await Promise.all([firstMonth(groupId, userId), startMonth(groupId, userId)]);
+  const m = parseMonthKey(raw) ?? start;
+  return { m: first == null ? m : Math.max(m, first), first };
 }

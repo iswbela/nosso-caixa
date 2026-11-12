@@ -37,6 +37,8 @@ interface Ctx {
   month: number;
   /** Mês em que as telas abrem: o da fatura aberta hoje. */
   startMonth: number;
+  /** Mês mais antigo que as telas mostram: o da primeira fatura importada (null = sem limite). */
+  firstMonth: number | null;
   setMonth: (m: number) => void;
   person: (id: string) => PersonLite | undefined;
   openForm: (f: FormRequest) => void;
@@ -71,6 +73,7 @@ export function AppProvider({
   cards,
   contacts,
   startMonth,
+  firstMonth,
   initialChatbot,
   initialTabs,
   children,
@@ -81,6 +84,7 @@ export function AppProvider({
   cards: CardLite[];
   contacts: ContactLite[];
   startMonth: number;
+  firstMonth: number | null;
   initialChatbot: boolean;
   initialTabs: string[];
   children: ReactNode;
@@ -88,7 +92,8 @@ export function AppProvider({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const month = parseMonthKey(params.get("m")) ?? startMonth;
+  const floor = (m: number) => (firstMonth == null ? m : Math.max(m, firstMonth));
+  const month = floor(parseMonthKey(params.get("m")) ?? startMonth);
   const [form, setForm] = useState<FormRequest | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
@@ -112,14 +117,15 @@ export function AppProvider({
   }, []);
 
   const setMonth = useCallback(
-    (m: number) => {
+    (target: number) => {
+      const m = firstMonth == null ? target : Math.max(target, firstMonth);
       const q = new URLSearchParams(params.toString());
       if (m === startMonth) q.delete("m");
       else q.set("m", monthKey(m));
       const s = q.toString();
       router.push(s ? `${pathname}?${s}` : pathname);
     },
-    [params, pathname, router, startMonth],
+    [params, pathname, router, startMonth, firstMonth],
   );
 
   const mutate = useCallback(
@@ -147,6 +153,7 @@ export function AppProvider({
       contacts,
       month,
       startMonth,
+      firstMonth,
       setMonth,
       person: (id) => people.find((p) => p.userId === id),
       openForm: setForm,
@@ -160,7 +167,7 @@ export function AppProvider({
       tabs,
       setTabs,
     }),
-    [viewerId, isOwner, people, cards, contacts, month, startMonth, setMonth, toast, mutate, rev, menuOpen, chatbot, setChatbot, tabs, setTabs],
+    [viewerId, isOwner, people, cards, contacts, month, startMonth, firstMonth, setMonth, toast, mutate, rev, menuOpen, chatbot, setChatbot, tabs, setTabs],
   );
 
   return (

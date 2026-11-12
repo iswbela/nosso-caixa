@@ -42,13 +42,14 @@ function useOutside(open: boolean, close: () => void) {
 }
 
 function MonthNav({ className }: { className: string }) {
-  const { month, startMonth, setMonth } = useApp();
+  const { month, startMonth, firstMonth, setMonth } = useApp();
+  const atFirst = firstMonth != null && month <= firstMonth;
   const [picker, setPicker] = useState(false);
   const [pickYear, setPickYear] = useState(monthYear(month));
   const pickRef = useOutside(picker, () => setPicker(false));
   return (
       <div className={`month-nav ${className}`} ref={pickRef} style={{ position: "relative" }}>
-        <button className="icon-btn" onClick={() => setMonth(month - 1)} aria-label="Mês anterior">
+        <button className="icon-btn" onClick={() => setMonth(month - 1)} disabled={atFirst} aria-label="Mês anterior" title={atFirst ? "Antes disso não há fatura importada" : undefined}>
           <Icon name="left" />
         </button>
         <button className="icon-btn" onClick={() => setMonth(month + 1)} aria-label="Próximo mês">
@@ -80,9 +81,11 @@ function MonthNav({ className }: { className: string }) {
               {MONTHS_SHORT.map((label, i) => {
                 const m = toMonth(pickYear, i + 1);
                 const on = m === month;
+                const before = firstMonth != null && m < firstMonth;
                 return (
                   <button
                     key={label}
+                    disabled={before}
                     onClick={() => {
                       setMonth(m);
                       setPicker(false);
@@ -92,6 +95,7 @@ function MonthNav({ className }: { className: string }) {
                       background: on ? "var(--blue)" : undefined,
                       color: on ? "#fff" : m === startMonth ? "var(--blue)" : undefined,
                       fontWeight: on || m === startMonth ? 700 : 500,
+                      opacity: before ? 0.35 : undefined,
                     }}
                   >
                     {label}

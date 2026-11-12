@@ -267,6 +267,7 @@ h1, h2, h3, p { margin: 0; }
 .btn:disabled { opacity: .6; cursor: default; }
 .round-btn { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--panel); display: grid; place-items: center; color: var(--text); }
 .round-btn:disabled { color: var(--faint); border-color: var(--border); cursor: default; }
+.icon-btn:disabled { opacity: .35; cursor: default; pointer-events: none; }
 .round-btn svg { width: 12px; height: 12px; }
 
 /* ------------------------------------------------------------ saldo previsto */
