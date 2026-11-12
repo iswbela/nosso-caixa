@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "./db";
 import { ACTIVE_PURCHASE } from "./data";
 import { dayToDate } from "./schemas";
-import { isoDay, toPurchase } from "./open-finance";
+import { isSubscriptionCharge, isoDay, toPurchase } from "./open-finance";
 import { PluggyError, getItem, transactionsSince } from "./pluggy";
 
 // Traz as compras novas dos cartões vinculados ao Open Finance como compras PROVISÓRIAS.
@@ -59,11 +59,16 @@ export async function syncConnection(connectionId: string): Promise<SyncResult> 
         where: { cardId: card.id, recurring: false, purchasedAt: { gte: new Date(fromMs - 5 * DAY) }, ...ACTIVE_PURCHASE },
         select: { id: true, externalId: true, provisional: true, amount: true, installments: true, purchasedAt: true },
       });
+      // assinaturas do cartão: a cobrança do mês já está na fatura, não vira compra nova
+      const subs = await prisma.cardPurchase.findMany({
+        where: { cardId: card.id, recurring: true, ...ACTIVE_PURCHASE },
+        select: { amount: true, firstMonth: true, endMonth: true },
+      });
       const known = new Set(existing.map((e) => e.externalId).filter(Boolean));
       const claimed = new Set<string>();
 
       for (const d of wanted) {
-        if (known.has(d.externalId)) continue;
+        if (known.has(d.externalId) || isSubscriptionCharge(d, subs)) continue;
         // A mesma compra já lançada à mão (chat/formulário) ou pela fatura: só liga as duas, sem duplicar.
         const when = dayToDate(d.date).getTime();
         const same = existing.find(

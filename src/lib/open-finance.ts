@@ -79,6 +79,22 @@ export function toPurchase(card: { closingDay: number; dueDay: number }, t: Plug
   };
 }
 
+/** Assinatura do cartão (compra recorrente): cobra `amount` todo mês de `firstMonth` até `endMonth`. */
+export interface SubscriptionIn {
+  amount: number;
+  firstMonth: number;
+  endMonth: number | null;
+}
+
+/**
+ * A cobrança mensal de uma assinatura já cadastrada no cartão: não vira compra nova,
+ * porque a assinatura já soma na fatura daquele mês.
+ */
+export function isSubscriptionCharge(d: Pick<PurchaseDraft, "amount" | "installments" | "firstMonth">, subs: SubscriptionIn[]): boolean {
+  if (d.installments !== 1) return false;
+  return subs.some((s) => s.amount === d.amount && s.firstMonth <= d.firstMonth && (s.endMonth === null || s.endMonth >= d.firstMonth));
+}
+
 // ---------------------------------------------------------------- conciliação com a fatura importada
 
 export interface ProvisionalIn {

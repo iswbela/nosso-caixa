@@ -1,7 +1,7 @@
 // Transações 100% fictícias, no formato da API da Pluggy.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { externalIdOf, isoDay, matchProvisional, toPurchase, type PluggyTransaction } from "./open-finance.ts";
+import { externalIdOf, isSubscriptionCharge, isoDay, matchProvisional, toPurchase, type PluggyTransaction } from "./open-finance.ts";
 import { toMonth } from "./month.ts";
 
 const card = { closingDay: 3, dueDay: 10 }; // fecha dia 3, vence dia 10
@@ -80,4 +80,15 @@ test("conciliação: cada linha da fatura troca no máximo uma provisória, a ma
     { amount: 999, installments: 1, firstMonth: dec, date: "2026-11-20" }, // longe demais
   ];
   assert.deepEqual(matchProvisional(rows, prov), ["b", "a", null, "c", null]);
+});
+
+test("cobrança de assinatura já cadastrada no cartão não vira compra nova", () => {
+  const dez = toMonth(2026, 12);
+  const subs = [{ amount: 3490, firstMonth: toMonth(2026, 1), endMonth: null }];
+  assert.equal(isSubscriptionCharge({ amount: 3490, installments: 1, firstMonth: dez }, subs), true);
+  // outro valor, parcelada, ou assinatura que ainda não começou / já acabou: entra normalmente
+  assert.equal(isSubscriptionCharge({ amount: 3790, installments: 1, firstMonth: dez }, subs), false);
+  assert.equal(isSubscriptionCharge({ amount: 3490, installments: 2, firstMonth: dez }, subs), false);
+  assert.equal(isSubscriptionCharge({ amount: 3490, installments: 1, firstMonth: dez }, [{ amount: 3490, firstMonth: toMonth(2027, 1), endMonth: null }]), false);
+  assert.equal(isSubscriptionCharge({ amount: 3490, installments: 1, firstMonth: dez }, [{ amount: 3490, firstMonth: toMonth(2026, 1), endMonth: toMonth(2026, 11) }]), false);
 });
