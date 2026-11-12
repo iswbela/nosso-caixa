@@ -30,6 +30,22 @@ export function Sidebar({
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const ref = useRef<HTMLDivElement>(null);
 
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem("nc_sidebar") === "collapsed");
+    } catch {}
+  }, []);
+  function toggleCollapsed() {
+    setOpen(false);
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem("nc_sidebar", c ? "open" : "collapsed");
+      } catch {}
+      return !c;
+    });
+  }
+
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   }, []);
@@ -77,9 +93,9 @@ export function Sidebar({
   const link = (i: { href: string; label: string; icon: string }) => {
     const active = i.href === "/" ? pathname === "/" : pathname.startsWith(i.href);
     return (
-      <Link key={i.href} href={i.href + q} className={active ? "active" : ""}>
+      <Link key={i.href} href={i.href + q} className={active ? "active" : ""} aria-current={active ? "page" : undefined} title={i.label}>
         <Icon name={i.icon} />
-        {i.label}
+        <span className="nav-text">{i.label}</span>
       </Link>
     );
   };
@@ -91,56 +107,68 @@ export function Sidebar({
 
   return (
     <>
-    <aside className="panel sidebar">
-      <div className="brand">
-        <div className="avatars">
-          {people.slice(0, 3).map((p) => (
-            <Avatar key={p.userId} name={p.name} color={p.color} />
-          ))}
-        </div>
-        <div style={{ minWidth: 0 }}>
-          <div className="brand-name" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {group.name}
-          </div>
+    <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
+      <div className="side-head">
+        <Link href={"/" + q} className="side-logo" aria-label="Visão geral" title={group.name}>
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="12.5" cy="16" r="6" fill="#fff" />
+            <circle cx="19.5" cy="16" r="6" fill="#f43f5e" fillOpacity=".9" />
+          </svg>
+        </Link>
+        <div className="side-group">
+          <div className="brand-name">{group.name}</div>
           <div className="brand-sub">{subtitle}</div>
         </div>
+        <button className="side-toggle" onClick={toggleCollapsed} aria-label={collapsed ? "Expandir menu" : "Recolher menu"} title={collapsed ? "Expandir menu" : "Recolher menu"}>
+          <Icon name="panel" />
+        </button>
       </div>
 
-      <div className="nav-label">Menu</div>
-      <nav className="nav">{MENU.map(link)}</nav>
-      <div className="nav-label">Ajustes</div>
-      <nav className="nav">{SETTINGS.map(link)}</nav>
+      <div className="side-scroll">
+        <div className="nav-label">Menu principal</div>
+        <nav className="nav">{MENU.map(link)}</nav>
+        <div className="nav-label">Ajustes</div>
+        <nav className="nav">{SETTINGS.map(link)}</nav>
+      </div>
 
       <div className="sidebar-bottom">
-        <div className="theme-row">
-          <span>
-            <Icon name="sun" />
-            Tema
-          </span>
-          <div className="theme-toggle">
-            <button className={theme === "light" ? "on" : ""} onClick={() => applyTheme("light")} aria-label="Tema claro">
-              <Icon name="sun" />
-            </button>
-            <button className={theme === "dark" ? "on" : ""} onClick={() => applyTheme("dark")} aria-label="Tema escuro">
-              <Icon name="moon" />
-            </button>
-          </div>
-        </div>
-
-        <div className="user-card" ref={ref}>
-          <button className="user-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-            <Avatar name={user.name} color={me?.color ?? "#2563eb"} size="lg" />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="user-name">{user.name}</div>
-              {others.length === 0 ? (
-                <div className="user-status alone">Não compartilhado</div>
-              ) : (
-                <div className="user-status shared">
-                  Com {others.length === 1 ? others[0].name.split(" ")[0] : `${others.length} pessoas`}
-                </div>
-              )}
+        <nav className="nav">
+          <button onClick={() => setSettings(true)} title="Configurações">
+            <Icon name="settings" />
+            <span className="nav-text">Configurações</span>
+          </button>
+          <div className="theme-row" title="Tema" onClick={() => collapsed && applyTheme(theme === "dark" ? "light" : "dark")}>
+            <span>
+              <Icon name={theme === "dark" ? "moon" : "sun"} />
+              <span className="nav-text">Tema</span>
+            </span>
+            <div className="theme-toggle">
+              <button className={theme === "light" ? "on" : ""} onClick={() => applyTheme("light")} aria-label="Tema claro">
+                <Icon name="sun" />
+              </button>
+              <button className={theme === "dark" ? "on" : ""} onClick={() => applyTheme("dark")} aria-label="Tema escuro">
+                <Icon name="moon" />
+              </button>
             </div>
-            <Icon name="up" width={14} height={14} style={{ color: "var(--muted)" }} />
+          </div>
+        </nav>
+
+        <div className="nav-label">Conta</div>
+        <div className="user-card" ref={ref}>
+          <button className="user-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={user.name}>
+            <span className="user-avatar">
+              <Avatar name={user.name} color={me?.color ?? "#2563eb"} size="lg" />
+              <i className={others.length === 0 ? "alone" : "shared"} />
+            </span>
+            <div className="user-text">
+              <div className="user-name">{user.name}</div>
+              <div className="user-status">
+                {others.length === 0
+                  ? "Não compartilhado"
+                  : `Com ${others.length === 1 ? others[0].name.split(" ")[0] : `${others.length} pessoas`}`}
+              </div>
+            </div>
+            <Icon name="up" className="user-caret" width={14} height={14} />
           </button>
           {open && (
             <div className="menu up">
@@ -169,7 +197,6 @@ export function Sidebar({
             </div>
           )}
         </div>
-        <div className="version">Nosso Caixa v{APP_VERSION}</div>
       </div>
     </aside>
 

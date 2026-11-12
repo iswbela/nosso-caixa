@@ -23,10 +23,12 @@ export function Dashboard({ d, slots, extra }: { d: D; slots: DashWidget[]; extr
       {empty && <Onboarding />}
       <div className="dash">
         <Saldo d={d} />
-        <ContasAPagar d={d} />
-        {slot(0)}
+        <div className="dash-fit">
+          <ContasAPagar d={d} />
+        </div>
+        <div className="dash-fit">{slot(0)}</div>
         <Cartoes d={d} />
-        {slot(1)}
+        <div className="dash-fit">{slot(1)}</div>
         <div className="span-3 dash-tools">
           <button className="btn ghost sm" onClick={() => setEditing(0)}>
             <Icon name="settings" /> Personalizar visão geral
@@ -437,8 +439,9 @@ function Divisao({ d, onCustomize }: { d: D } & Tools) {
         </>
       )}
 
+      <div className="card-scroll">
       <div className="list-title">Quem paga cada conta</div>
-      <div style={{ flex: 1 }}>
+      <div>
         {v.items.length === 0 && <div className="empty">Nenhuma conta da casa neste mês.</div>}
         {v.items.map((i) => (
           <div className="row" key={i.key}>
@@ -447,6 +450,7 @@ function Divisao({ d, onCustomize }: { d: D } & Tools) {
             <span className="money">{brl(i.amount)}</span>
           </div>
         ))}
+      </div>
       </div>
 
       {first && (
@@ -713,6 +717,7 @@ function Moradia({ d, onCustomize }: { d: D } & Tools) {
         <span>0%</span>
         <span>{scale}% do salário</span>
       </div>
+      <div className="card-scroll">
       <div className="list-title">O que entra na conta</div>
       {m.items.length === 0 ? (
         <div className="empty">
@@ -739,6 +744,7 @@ function Moradia({ d, onCustomize }: { d: D } & Tools) {
           ))}
         </div>
       )}
+      </div>
     </section>
   );
 }
@@ -758,6 +764,7 @@ function Categorias({ v, onCustomize }: { v: Insights["categorias"] } & Tools) {
       <div style={{ marginTop: 2 }}>
         <Amount cents={v.total} size="md" />
       </div>
+      <div className="card-scroll">
       {v.items.length === 0 ? (
         <div className="empty">Nenhum gasto neste mês.</div>
       ) : (
@@ -777,6 +784,7 @@ function Categorias({ v, onCustomize }: { v: Insights["categorias"] } & Tools) {
           ))}
         </div>
       )}
+      </div>
     </section>
   );
 }
@@ -801,6 +809,7 @@ function Proximos({ v, onCustomize }: { v: Insights["proximos"] } & Tools) {
           Cadastre sua renda para ver a sobra de cada mês.
         </div>
       )}
+      <div className="card-scroll">
       <div className="list-title">Sobra prevista</div>
       {v.map((r) => (
         <div className="row outlook" key={r.month}>
@@ -813,6 +822,7 @@ function Proximos({ v, onCustomize }: { v: Insights["proximos"] } & Tools) {
           </span>
         </div>
       ))}
+      </div>
     </section>
   );
 }
@@ -836,6 +846,7 @@ function Assinaturas({ v, onCustomize }: { v: Insights["assinaturas"] } & Tools)
       <div className="label" style={{ marginTop: 6 }}>
         {brl(v.subscriptionsTotal)} em assinaturas · {brl(v.installmentsTotal)} em parcelas
       </div>
+      <div className="card-scroll">
       {empty && <div className="empty">Nenhuma assinatura ou parcela neste mês.</div>}
       {v.subscriptions.length > 0 && (
         <>
@@ -867,6 +878,7 @@ function Assinaturas({ v, onCustomize }: { v: Insights["assinaturas"] } & Tools)
           ))}
         </>
       )}
+      </div>
     </section>
   );
 }
@@ -912,6 +924,7 @@ function Reserva({ v, onCustomize }: { v: Insights["reserva"] } & Tools) {
         <span>{pct(Math.round(p))}</span>
         <span>{v.goal > 0 ? brl(v.goal) : "sem meta"}</span>
       </div>
+      <div className="card-scroll">
       <div className="list-title">Últimas movimentações</div>
       {v.recent.length === 0 && <div className="empty">Nada guardado ainda.</div>}
       {v.recent.map((r) => (
@@ -923,7 +936,8 @@ function Reserva({ v, onCustomize }: { v: Insights["reserva"] } & Tools) {
           </span>
         </div>
       ))}
-      <Link className="btn" href="/reserva" style={{ marginTop: 14 }}>
+      </div>
+      <Link className="btn" href="/reserva" style={{ marginTop: 14, flex: "none" }}>
         Abrir reserva
       </Link>
     </section>
