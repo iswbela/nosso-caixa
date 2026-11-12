@@ -15,6 +15,11 @@ export interface MemberIn {
   color: string;
   sharePercent: number;
   dailyBudget: number;
+  /**
+   * Primeiro mês em que o app conhece entradas e despesas da pessoa (já resolvido: o escolhido
+   * por ela ou o automático). Ausente = conta todos os meses.
+   */
+  trackingStart?: number | null;
 }
 export interface IncomeIn {
   id: string;
@@ -387,6 +392,30 @@ export function division(g: GroupData, m: number) {
   return { items, total, fair, fractions: fr, perMember, transfers: transfers(paid, fair, g.settlements, m) };
 }
 
+// ---------------------------------------------------------------- início do acompanhamento
+
+/**
+ * Primeiro mês em que o app conhece as despesas da pessoa: o da primeira fatura importada
+ * dos cartões dela ou o mês em que ela entrou no grupo, o que vier antes. Antes disso só a
+ * renda é conhecida, e a sobra desses meses seria o salário inteiro.
+ */
+export function autoTrackingStart(joinedMonth: number, importMonths: number[]): number {
+  return Math.min(joinedMonth, ...importMonths);
+}
+
+/** Mês de início de cada pessoa (`null` = conta todos os meses). */
+export function trackingStartOf(g: GroupData, userId: string): number | null {
+  return g.members.find((mm) => mm.userId === userId)?.trackingStart ?? null;
+}
+
+/** O mês `m` já entra nas contas dessas pessoas? Para um grupo, vale só quando todas já começaram. */
+export function isTracked(g: GroupData, userIds: string | string[], m: number): boolean {
+  return [userIds].flat().every((id) => {
+    const s = trackingStartOf(g, id);
+    return s == null || m >= s;
+  });
+}
+
 // ---------------------------------------------------------------- saldo previsto
 
 export function balance(g: GroupData, viewerId: string, m: number) {
@@ -409,6 +438,8 @@ export function balance(g: GroupData, viewerId: string, m: number) {
   const sobra = salary - casa - pessoais - dia;
   const p = (v: number) => (salary > 0 ? (v / salary) * 100 : 0);
   return {
+    /** false = mês antes do início do acompanhamento: há renda, mas as despesas não foram registradas */
+    tracked: isTracked(g, viewerId, m),
     salary,
     casa,
     pessoais,
@@ -540,6 +571,8 @@ export function dashboard(g: GroupData, viewerId: string, m: number, today = new
   return {
     month: m,
     saldo: {
+      tracked: bal.tracked,
+      since: trackingStartOf(g, viewerId),
       salary: bal.salary,
       casa: bal.casa,
       pessoais: bal.pessoais,

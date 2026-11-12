@@ -15,6 +15,8 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
     share: (fr.get(p.userId) ?? 0) * 100,
     sharePercent: p.sharePercent,
     dailyBudget: p.dailyBudget,
+    trackingStart: p.trackingStart,
+    trackingAuto: p.trackingAuto,
   }));
   return <IncomeView month={m} incomes={data.incomes} summary={summary} splitMode={group.splitMode} />;
 }

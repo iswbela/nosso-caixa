@@ -1,7 +1,7 @@
 import { cardSummary, invoiceTotal, offInvoiceItems, ownCost } from "./finance.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocate, installmentFor, dashboard, balance, contactPart, receivables, incomeOf, shareFractions, type GroupData, type IncomeIn, type PurchaseIn } from "./finance.ts";
+import { allocate, autoTrackingStart, isTracked, trackingStartOf, installmentFor, dashboard, balance, contactPart, receivables, incomeOf, shareFractions, type GroupData, type IncomeIn, type PurchaseIn } from "./finance.ts";
 
 const M = 2026 * 12 + 11; // dez/2026
 
@@ -180,4 +180,38 @@ test("décimo terceiro entra no saldo e na divisão proporcional", () => {
   assert.equal(balance(g, "u1", M).salary, 400000);
   const fr = shareFractions(g, M + 1);
   assert.ok(Math.abs((fr.get("u1") ?? 0) - 2 / 3) < 1e-9);
+});
+
+test("início do acompanhamento: o mais cedo entre a 1ª fatura importada e a entrada no grupo", () => {
+  assert.equal(autoTrackingStart(M, []), M);
+  assert.equal(autoTrackingStart(M, [M - 3, M - 1]), M - 3);
+  assert.equal(autoTrackingStart(M - 2, [M + 1]), M - 2);
+});
+
+test("meses antes do início do acompanhamento ficam marcados como não acompanhados", () => {
+  const g: GroupData = {
+    splitMode: "EQUAL",
+    housingTarget: 30,
+    members: [
+      { userId: "u1", name: "A", color: "#00f", sharePercent: 0, dailyBudget: 0, trackingStart: M - 2 },
+      { userId: "u2", name: "B", color: "#f00", sharePercent: 0, dailyBudget: 0, trackingStart: M },
+      { userId: "u3", name: "C", color: "#0f0", sharePercent: 0, dailyBudget: 0 },
+    ],
+    incomes: [{ id: "i1", userId: "u1", description: "Salário", amount: 500000, startMonth: M - 12, endMonth: null }],
+    cards: [],
+    purchases: [],
+    bills: [],
+    payments: [],
+    settlements: [],
+  };
+  // antes do início, a renda continua conhecida, mas o mês não entra nas contas
+  assert.equal(balance(g, "u1", M - 3).tracked, false);
+  assert.equal(balance(g, "u1", M - 3).salary, 500000);
+  assert.equal(balance(g, "u1", M - 2).tracked, true);
+  assert.equal(isTracked(g, "u3", M - 60), true);
+  // para o grupo, só quando todos já começaram
+  assert.equal(isTracked(g, ["u1", "u2"], M - 1), false);
+  assert.equal(isTracked(g, ["u1", "u2"], M), true);
+  assert.equal(trackingStartOf(g, "u3"), null);
+  assert.equal(dashboard(g, "u1", M - 3).saldo.since, M - 2);
 });

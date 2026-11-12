@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { loadGroup } from "./data";
+import { isTracked } from "./finance";
 import { currentMonth } from "./month";
 import { basisMonth, PLAN_MAX_MONTHS, type BasisMonth, type PlanExtra, type PlanOneOff, type PlanScopeT, type PlanSnapshot } from "./plan";
 
@@ -52,9 +53,11 @@ export async function loadPlanBasis(groupId: string, viewerId: string, from?: nu
   const end = Math.max(from ?? m0, m0) + PLAN_MAX_MONTHS;
   const months = Array.from({ length: end - start + 1 }, (_, k) => start + k);
   const everyone = data.members.map((mm) => mm.userId);
+  // meses passados antes do início do acompanhamento só têm renda: ficam de fora das médias
+  const known = (ids: string[]) => months.filter((m) => m >= m0 || isTracked(data, ids, m));
   const basis: Record<PlanScopeT, BasisMonth[]> = {
-    ME: months.map((m) => basisMonth(data, [viewerId], m, today)),
-    GROUP: months.map((m) => basisMonth(data, everyone, m, today)),
+    ME: known([viewerId]).map((m) => basisMonth(data, [viewerId], m, today)),
+    GROUP: known(everyone).map((m) => basisMonth(data, everyone, m, today)),
   };
   const dailyBudget: Record<PlanScopeT, number> = {
     ME: data.members.find((mm) => mm.userId === viewerId)?.dailyBudget ?? 0,

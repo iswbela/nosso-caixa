@@ -96,6 +96,7 @@ model Membership {
   sharePercent   Float    @default(0) // usado quando splitMode = CUSTOM
   dailyBudget    Int      @default(0) // orçamento "dia a dia" mensal, em centavos
   dashboardCards String[] @default(["divisao", "moradia"]) // os dois cards personalizáveis da visão geral
+  trackingStart  Int? // mês a partir do qual o app conta entradas e despesas da pessoa (null = automático)
   createdAt      DateTime @default(now())
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   group          Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)

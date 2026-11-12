@@ -165,7 +165,7 @@ function RecurrenceField({
 }
 
 /** Escolha de mês + ano (índice de mês). Selects nativos para funcionar igual em todo navegador. */
-function MonthSelect({ value, onChange, min }: { value: number; onChange: (m: number) => void; min?: number }) {
+export function MonthSelect({ value, onChange, min }: { value: number; onChange: (m: number) => void; min?: number }) {
   const year = monthYear(value);
   const now = monthYear(currentMonth());
   const from = Math.min(now - 5, year, min != null ? monthYear(min) : year);

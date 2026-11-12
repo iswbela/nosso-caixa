@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useApp } from "@/components/AppProvider";
-import type { IncomeData } from "@/components/Forms";
+import { MonthSelect, type IncomeData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { Avatar, MoneyInput } from "@/components/ui";
 import { thirteenthIn } from "@/lib/finance";
@@ -15,6 +15,10 @@ interface Summary {
   share: number;
   sharePercent: number;
   dailyBudget: number;
+  /** início escolhido pela pessoa (null = automático) */
+  trackingStart: number | null;
+  /** início automático: 1ª fatura importada dos cartões dela ou entrada no grupo */
+  trackingAuto: number;
 }
 
 const MODES = [
@@ -37,6 +41,7 @@ export function IncomeView({
   const { openForm, person, viewerId, isOwner, mutate, people } = useApp();
   const mine = summary.find((s) => s.userId === viewerId);
   const [daily, setDaily] = useState(mine?.dailyBudget ?? 0);
+  const [since, setSince] = useState(mine ? (mine.trackingStart ?? mine.trackingAuto) : month);
   const [custom, setCustom] = useState<Record<string, number>>(
     Object.fromEntries(summary.map((s) => [s.userId, s.sharePercent || Math.round(100 / summary.length)])),
   );
@@ -122,6 +127,48 @@ export function IncomeView({
               </button>
             </div>
           </section>
+
+          {mine && (
+            <section className="panel" style={{ padding: 20 }}>
+              <div className="card-title">Início do acompanhamento</div>
+              <p className="label" style={{ margin: "4px 0 12px" }}>
+                Mês da primeira fatura com seus gastos registrados. Antes dele o app só conhece sua renda, então esses meses ficam
+                fora da sobra acumulada e do fluxo de caixa.
+              </p>
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <div style={{ flex: 1 }}>
+                  <MonthSelect value={since} onChange={setSince} />
+                </div>
+                <button
+                  className="btn primary"
+                  style={{ height: 38 }}
+                  onClick={() =>
+                    mutate("PATCH", `/api/members/${viewerId}`, { trackingStart: since === mine.trackingAuto ? null : since }, "Início do acompanhamento salvo")
+                  }
+                >
+                  Salvar
+                </button>
+              </div>
+              <p className="label" style={{ marginTop: 8 }}>
+                {mine.trackingStart == null
+                  ? `Automático: ${monthLabel(mine.trackingAuto).toLowerCase()}, pela primeira fatura importada ou pela sua entrada no grupo.`
+                  : `Escolhido por você. O automático seria ${monthLabel(mine.trackingAuto).toLowerCase()}.`}
+                {mine.trackingStart != null && (
+                  <>
+                    {" "}
+                    <button
+                      style={{ padding: 0, border: 0, background: "none", color: "var(--blue)", cursor: "pointer", font: "inherit" }}
+                      onClick={async () => {
+                        if (await mutate("PATCH", `/api/members/${viewerId}`, { trackingStart: null }, "Voltou ao automático")) setSince(mine.trackingAuto);
+                      }}
+                    >
+                      Usar o automático
+                    </button>
+                  </>
+                )}
+              </p>
+            </section>
+          )}
 
           <section className="panel" style={{ padding: 20 }}>
             <div className="card-title">Como dividir as contas da casa</div>

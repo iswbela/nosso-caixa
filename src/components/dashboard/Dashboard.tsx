@@ -4,7 +4,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { Dashboard as D } from "@/lib/finance";
 import type { Insights } from "@/lib/insights";
-import { MONTHS, monthKey, monthShortLabel } from "@/lib/month";
+import { MONTHS, monthKey, monthLabel, monthShortLabel } from "@/lib/month";
 import { brl, pct } from "@/lib/money";
 import { DASH_WIDGETS, DEFAULT_DASH_CARDS, WIDGET_INFO, type DashWidget } from "@/lib/widgets";
 import { useApp } from "../AppProvider";
@@ -204,14 +204,22 @@ function Saldo({ d }: { d: D }) {
         <div>
           <div className={`trend ${neg ? "neg" : ""}`}>
             <Icon name={neg ? "trendDown" : "trend"} />
-            {s.salary === 0
+            {!s.tracked
+              ? "Sem despesas registradas neste mês"
+              : s.salary === 0
               ? "Cadastre sua renda"
               : neg
                 ? `${brl(-s.sobra)} acima do salário`
                 : `${p(s.pct.sobra)} do salário livre`}
           </div>
           <div className="label m-hide" style={{ marginTop: 3 }}>
-            valor estimado após pagar todas as contas
+            {s.tracked || s.since == null ? (
+              "valor estimado após pagar todas as contas"
+            ) : (
+              <>
+                o acompanhamento começa em {monthLabel(s.since).toLowerCase()} · <Link href="/renda">ajustar</Link>
+              </>
+            )}
           </div>
         </div>
       </div>

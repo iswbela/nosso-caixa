@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "./db";
-import { openInvoiceMonth, type GroupData } from "./finance";
+import { autoTrackingStart, openInvoiceMonth, type GroupData } from "./finance";
 
 /** Compras que contam: as de faturas importadas e depois desfeitas ficam de fora. */
 export const ACTIVE_PURCHASE = { OR: [{ importId: null }, { import: { undoneAt: null } }] };
@@ -8,7 +8,7 @@ export const ACTIVE_PURCHASE = { OR: [{ importId: null }, { import: { undoneAt: 
 /** Carrega os dados do grupo necessários para calcular o mês `m` (e alguns meses ao redor). */
 export async function loadGroup(groupId: string, m: number) {
   const window = { gte: m - 72 };
-  const [group, members, incomes, cards, purchases, bills, payments, settlements] = await Promise.all([
+  const [group, members, incomes, cards, purchases, bills, payments, settlements, imports] = await Promise.all([
     prisma.group.findUniqueOrThrow({ where: { id: groupId } }),
     prisma.membership.findMany({
       where: { groupId },
@@ -24,7 +24,19 @@ export async function loadGroup(groupId: string, m: number) {
     prisma.bill.findMany({ where: { groupId }, orderBy: [{ dueDay: "asc" }, { amount: "desc" }] }),
     prisma.payment.findMany({ where: { groupId, month: { gte: m - 12, lte: m + 12 } } }),
     prisma.settlement.findMany({ where: { groupId, month: { gte: m - 12, lte: m + 12 } } }),
+    prisma.statementImport.findMany({ where: { groupId, undoneAt: null }, select: { cardId: true, invoiceMonth: true } }),
   ]);
+
+  // início do acompanhamento: o escolhido pela pessoa ou o automático (1ª fatura importada ou entrada no grupo)
+  const tracking = new Map(
+    members.map((mm) => {
+      const own = cards.filter((c) => c.ownerId === mm.userId);
+      const ownIds = new Set(own.map((c) => c.id));
+      const joined = openInvoiceMonth(own.length ? own : cards, todayKey.format(mm.createdAt));
+      const auto = autoTrackingStart(joined, imports.filter((i) => ownIds.has(i.cardId)).map((i) => i.invoiceMonth));
+      return [mm.userId, { auto, start: mm.trackingStart ?? auto }];
+    }),
+  );
 
   const data: GroupData = {
     splitMode: group.splitMode,
@@ -35,6 +47,7 @@ export async function loadGroup(groupId: string, m: number) {
       color: mm.color,
       sharePercent: mm.sharePercent,
       dailyBudget: mm.dailyBudget,
+      trackingStart: tracking.get(mm.userId)!.start,
     })),
     incomes,
     cards,
@@ -52,6 +65,9 @@ export async function loadGroup(groupId: string, m: number) {
     role: mm.role,
     sharePercent: mm.sharePercent,
     dailyBudget: mm.dailyBudget,
+    /** início escolhido pela pessoa (null = automático) */
+    trackingStart: mm.trackingStart,
+    trackingAuto: tracking.get(mm.userId)!.auto,
     index: i + 1,
   }));
 

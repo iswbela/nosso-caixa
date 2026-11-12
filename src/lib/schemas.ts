@@ -36,6 +36,8 @@ export const memberUpdateSchema = z.object({
   color: color.optional(),
   sharePercent: z.number().min(0).max(100).optional(),
   dailyBudget: cents.optional(),
+  /** mês a partir do qual contar entradas e despesas; null volta ao automático */
+  trackingStart: z.number().int().min(2000 * 12).max(2100 * 12).nullable().optional(),
   dashboardCards: z
     .array(z.enum(DASH_WIDGETS))
     .length(2)

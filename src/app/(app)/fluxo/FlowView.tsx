@@ -9,6 +9,8 @@ import { MONTHS, MONTHS_SHORT, monthLabel, monthShortLabel, monthYear } from "@/
 
 interface Row {
   month: number;
+  /** false = antes do início do acompanhamento: fica fora dos totais */
+  tracked: boolean;
   salary: number;
   casa: number;
   pessoais: number;
@@ -22,31 +24,45 @@ interface Totals {
   sobra: number;
 }
 
-const INFO = "Entradas e saídas previstas nos 12 meses ao redor do mês aberto.";
+const INFO = "Entradas e saídas previstas nos 12 meses ao redor do mês aberto. Meses antes do início do acompanhamento ficam fora da sobra acumulada.";
+const UNTRACKED = "Sem despesas registradas";
 
 const outOf = (r: Row) => r.casa + r.pessoais + r.dia;
 /** "+R$ 1.209,90" | "−R$ 1.032,40" */
 const signed = (cents: number) => (cents === 0 ? brl(0) : `${cents < 0 ? "−" : "+"}${brl(Math.abs(cents))}`);
 const sobraColor = (cents: number) => (cents < 0 ? "var(--red)" : "var(--green)");
 /** "Entra 4.800,00 · sai 3.590,10" */
-const flowLine = (r: Row) => `${r.salary > 0 ? `Entra ${money(r.salary)}` : "Sem entradas"} · sai ${money(outOf(r))}`;
+const flowLine = (r: Row) =>
+  r.tracked ? `${r.salary > 0 ? `Entra ${money(r.salary)}` : "Sem entradas"} · sai ${money(outOf(r))}` : `${UNTRACKED} · fora da conta`;
 
-export function FlowView({ month, months }: { month: number; months: Row[] }) {
+/** Totais só dos meses acompanhados: antes do início, só a renda é conhecida. */
+function totalsOf(months: Row[]): Totals {
+  return months
+    .filter((r) => r.tracked)
+    .reduce<Totals>((a, r) => ({ in: a.in + r.salary, out: a.out + outOf(r), sobra: a.sobra + r.sobra }), { in: 0, out: 0, sobra: 0 });
+}
+
+/** Aviso de onde a conta começa, quando algum mês da janela ficou de fora. */
+function sinceNote(months: Row[], since: number | null): string | null {
+  if (since == null || months.every((r) => r.tracked)) return null;
+  return `Contando a partir de ${monthLabel(since).toLowerCase()}, quando começam as despesas registradas.`;
+}
+
+export function FlowView({ month, months, since }: { month: number; months: Row[]; since: number | null }) {
   const { setMonth } = useApp();
   const max = Math.max(1, ...months.map((r) => Math.max(r.salary, outOf(r))));
-  const totals = months.reduce<Totals>(
-    (a, r) => ({ in: a.in + r.salary, out: a.out + outOf(r), sobra: a.sobra + r.sobra }),
-    { in: 0, out: 0, sobra: 0 },
-  );
+  const totals = totalsOf(months);
+  const note = sinceNote(months, since);
 
   return (
     <>
-      <FlowMobile month={month} months={months} max={max} totals={totals} />
+      <FlowMobile month={month} months={months} max={max} totals={totals} note={note} />
 
       <section className="panel page-head desk-only">
         <div>
           <h1>Fluxo de caixa</h1>
           <p>Suas entradas e saídas previstas nos 12 meses ao redor do mês selecionado. Clique num mês para abri-lo.</p>
+          {note && <p className="label" style={{ marginTop: 4 }}>{note} Os meses anteriores aparecem apagados e ficam fora dos totais.</p>}
         </div>
       </section>
 
@@ -74,7 +90,13 @@ export function FlowView({ month, months }: { month: number; months: Row[] }) {
           {months.map((r) => {
             const out = outOf(r);
             return (
-              <div key={r.month} className={`bar-col ${r.month === month ? "on" : ""}`} onClick={() => setMonth(r.month)} title={`${monthShortLabel(r.month)}: entra ${brl(r.salary)}, sai ${brl(out)}`}>
+              <div
+                key={r.month}
+                className={`bar-col ${r.month === month ? "on" : ""}`}
+                onClick={() => setMonth(r.month)}
+                style={r.tracked ? undefined : { opacity: 0.35 }}
+                title={r.tracked ? `${monthShortLabel(r.month)}: entra ${brl(r.salary)}, sai ${brl(out)}` : `${monthShortLabel(r.month)}: sem despesas registradas, fora da conta`}
+              >
                 <div className="bar-pair">
                   <div style={{ height: `${(r.salary / max) * 100}%`, background: "var(--green)" }} />
                   <div style={{ height: `${(out / max) * 100}%`, background: "var(--blue)" }} />
@@ -101,13 +123,19 @@ export function FlowView({ month, months }: { month: number; months: Row[] }) {
             </thead>
             <tbody>
               {months.map((r) => (
-                <tr key={r.month} onClick={() => setMonth(r.month)} style={{ cursor: "pointer", fontWeight: r.month === month ? 700 : undefined }}>
+                <tr key={r.month} onClick={() => setMonth(r.month)} style={{ cursor: "pointer", fontWeight: r.month === month ? 700 : undefined, opacity: r.tracked ? 1 : 0.5 }}>
                   <td>{monthShortLabel(r.month)}</td>
                   <td className="num">{brl(r.salary)}</td>
-                  <td className="num">{brl(r.casa)}</td>
-                  <td className="num">{brl(r.pessoais)}</td>
-                  <td className="num">{brl(r.dia)}</td>
-                  <td className="num money" style={{ color: r.sobra < 0 ? "var(--red)" : "var(--green)" }}>{brl(r.sobra)}</td>
+                  {r.tracked ? (
+                    <>
+                      <td className="num">{brl(r.casa)}</td>
+                      <td className="num">{brl(r.pessoais)}</td>
+                      <td className="num">{brl(r.dia)}</td>
+                      <td className="num money" style={{ color: r.sobra < 0 ? "var(--red)" : "var(--green)" }}>{brl(r.sobra)}</td>
+                    </>
+                  ) : (
+                    <td className="num label" colSpan={4}>{UNTRACKED}</td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -119,7 +147,7 @@ export function FlowView({ month, months }: { month: number; months: Row[] }) {
 }
 
 /** Celular: resumo dos 12 meses, gráfico com o detalhe do mês tocado e a lista de meses. */
-function FlowMobile({ month, months, max, totals }: { month: number; months: Row[]; max: number; totals: Totals }) {
+function FlowMobile({ month, months, max, totals, note }: { month: number; months: Row[]; max: number; totals: Totals; note: string | null }) {
   const { setMonth, toast } = useApp();
   // mês tocado no gráfico; vale só enquanto o mês aberto (e a janela de 12 meses) for o mesmo
   const [pick, setPick] = useState<{ base: number; month: number } | null>(null);
@@ -168,6 +196,7 @@ function FlowMobile({ month, months, max, totals }: { month: number; months: Row
           <Icon name={neg ? "trendDown" : "trend"} />
           Sobra acumulada{!neg && totals.in > 0 ? ` · ${pct(sobraShare)} das entradas` : ""}
         </div>
+        {note && <div className="label" style={{ marginTop: 4 }}>{note}</div>}
         <div
           className={`fx-bar ${totals.in === 0 && totals.out === 0 ? "empty" : ""}`}
           role="img"
@@ -207,9 +236,10 @@ function FlowMobile({ month, months, max, totals }: { month: number; months: Row
               <button
                 key={r.month}
                 className={`fx-col ${on ? "on" : ""}`}
+                style={r.tracked ? undefined : { opacity: 0.35 }}
                 onClick={() => setPick({ base: month, month: r.month })}
                 aria-pressed={on}
-                aria-label={`${monthLabel(r.month)}: entra ${brl(r.salary)}, sai ${brl(out)}`}
+                aria-label={r.tracked ? `${monthLabel(r.month)}: entra ${brl(r.salary)}, sai ${brl(out)}` : `${monthLabel(r.month)}: sem despesas registradas`}
               >
                 <span className="fx-bars">
                   <i style={{ height: `${(r.salary / max) * 100}%`, background: "var(--green)" }} />
@@ -232,10 +262,12 @@ function FlowMobile({ month, months, max, totals }: { month: number; months: Row
               <b>{monthLabel(sel.month)}</b>
               <span className="label">{flowLine(sel)}</span>
             </div>
-            <div>
-              <b style={{ color: sobraColor(sel.sobra) }}>{signed(sel.sobra)}</b>
-              <span className="label">sobra do mês</span>
-            </div>
+            {sel.tracked && (
+              <div>
+                <b style={{ color: sobraColor(sel.sobra) }}>{signed(sel.sobra)}</b>
+                <span className="label">sobra do mês</span>
+              </div>
+            )}
           </div>
           <div className={`fx-seg ${segs.length === 0 ? "empty" : ""}`}>
             {segs.map((g) => (
@@ -265,13 +297,14 @@ function FlowMobile({ month, months, max, totals }: { month: number; months: Row
               <button
                 key={r.month}
                 className={`fx-row ${r.month === month ? "on" : ""}`}
+                style={r.tracked ? undefined : { opacity: 0.55 }}
                 onClick={() => setMonth(r.month)}
                 aria-current={r.month === month ? "true" : undefined}
               >
                 <span className="fx-row-main">
                   <span className="fx-row-top">
                     <b>{MONTHS[r.month % 12]}</b>
-                    <b style={{ color: sobraColor(r.sobra) }}>{signed(r.sobra)}</b>
+                    {r.tracked ? <b style={{ color: sobraColor(r.sobra) }}>{signed(r.sobra)}</b> : <span className="label">—</span>}
                   </span>
                   <span className="label">{flowLine(r)}</span>
                 </span>
