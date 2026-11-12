@@ -1327,3 +1327,66 @@ a.plan-card:hover { border-color: var(--blue); }
   .pp-chip.on { background: var(--blue-soft); color: var(--blue); }
   .pp .fi-note { margin-top: 10px; }
 }
+
+/* ------------------------------------------------------------ tela de carregamento (tela cheia, vidro thin) */
+:root {
+  --glass-fill: color-mix(in srgb, var(--panel) 45%, transparent);
+  --glass-capsule: color-mix(in srgb, var(--panel) 78%, transparent);
+  --glass-edge: color-mix(in srgb, var(--border-2) 70%, transparent);
+  --glass-hl: rgba(255, 255, 255, .95);
+  --glass-sheen: rgba(255, 255, 255, .55);
+}
+:root[data-theme="dark"] {
+  --glass-fill: color-mix(in srgb, var(--panel) 38%, transparent);
+  --glass-capsule: color-mix(in srgb, var(--panel) 72%, transparent);
+  --glass-edge: color-mix(in srgb, var(--border-2) 80%, transparent);
+  --glass-hl: rgba(255, 255, 255, .09);
+  --glass-sheen: rgba(255, 255, 255, .06);
+}
+.nc-load {
+  position: fixed; inset: 0; z-index: 90;
+  display: grid; place-items: center; overflow: hidden; padding: 16px;
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(17px) saturate(170%);
+  backdrop-filter: blur(17px) saturate(170%);
+  animation: nc-glass-in .18s ease-out both;
+}
+/* reflexo interno: faixa diagonal em cima e luz azul no canto de baixo */
+.nc-load::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(135deg, var(--glass-sheen), transparent 34%),
+    radial-gradient(90% 70% at 100% 100%, color-mix(in srgb, var(--blue-soft) 60%, transparent), transparent 62%);
+}
+.nc-load.leave { animation: nc-glass-out .15s ease-in both; }
+.nc-load.delayed, .nc-load.delayed .nc-card { animation-delay: .15s; }
+.nc-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; text-align: center;
+  width: 240px; max-width: 100%; padding: 26px 24px 22px; border-radius: var(--radius);
+  border: 1px solid var(--glass-edge); background: var(--glass-capsule);
+  box-shadow: inset 1px 1px 0 var(--glass-hl), var(--shadow-lg);
+  animation: pop .18s both;
+}
+.nc-card b { font-size: 14px; font-weight: 600; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-card span { font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
+.nc-hex { width: 44px; height: 44px; flex: none; overflow: visible; margin-bottom: 14px; }
+.nc-hex path { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.nc-hex .trk { stroke: color-mix(in srgb, var(--blue) 16%, transparent); }
+.nc-hex .run { stroke-dasharray: 57; stroke-dashoffset: 57; animation: nc-hex 1.4s ease-in-out infinite; }
+@keyframes nc-glass-in { from { opacity: 0; -webkit-backdrop-filter: blur(0) saturate(100%); backdrop-filter: blur(0) saturate(100%); } }
+@keyframes nc-glass-out { to { opacity: 0; } }
+@keyframes nc-hex { 0% { stroke-dashoffset: 57; } 50% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -57; } }
+@keyframes nc-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .nc-load { animation-name: fade; animation-timing-function: linear; }
+  .nc-load.leave { animation-name: nc-glass-out; }
+  .nc-card { animation: none; }
+  .nc-hex .run { stroke-dashoffset: 0; animation: nc-pulse 1.6s ease-in-out infinite; }
+}
+/* primeira carga: os painéis vazios por baixo do vidro */
+.first-load-grid { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 300px 320px; gap: 16px; }
+.first-load-grid > :last-child { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  .first-load-grid { grid-template-columns: 1fr; grid-template-rows: 280px 220px 220px; gap: 12px; }
+  .first-load-grid > :last-child { grid-column: auto; }
+}

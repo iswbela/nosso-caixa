@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/client";
@@ -8,6 +8,8 @@ import { Icon } from "./Icons";
 import { Avatar } from "./ui";
 import { useApp } from "./AppProvider";
 import { SettingsModal } from "./MobileAdd";
+import { FullLoader } from "./Loader";
+import { useDelayedLoader } from "./useDelayedLoader";
 import { ALL_SCREENS, MENU, SETTINGS } from "@/lib/nav";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "";
@@ -67,21 +69,41 @@ export function Sidebar({
   const others = people.filter((p) => p.userId !== viewerId);
   const subtitle = people.length === 1 ? "Finanças pessoais" : people.length === 2 ? "Finanças em casal" : "Finanças em grupo";
 
+  // Troca de grupo: tela de carregamento em tela cheia até o novo grupo terminar de renderizar.
+  const [loading, setLoading] = useState<{ title: string; text: string } | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const loaderPhase = useDelayedLoader(posting || refreshing);
+
   async function switchGroup(id: string) {
     setOpen(false);
-    await api("POST", "/api/groups/switch", { groupId: id });
-    router.refresh();
+    setLoading({ title: groups.find((g) => g.id === id)?.name ?? "", text: "Trocando de grupo…" });
+    setPosting(true);
+    try {
+      await api("POST", "/api/groups/switch", { groupId: id });
+      startRefresh(() => router.refresh());
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setPosting(false);
+    }
   }
   async function newGroup() {
     const name = prompt("Nome do novo grupo (ex.: Casa da praia, República)");
     if (!name?.trim()) return;
+    setLoading({ title: name.trim(), text: "Criando grupo…" });
+    setPosting(true);
     try {
       await api("POST", "/api/groups", { name: name.trim() });
       setOpen(false);
-      router.push("/");
-      router.refresh();
+      startRefresh(() => {
+        router.push("/");
+        router.refresh();
+      });
     } catch (e) {
       toast((e as Error).message);
+    } finally {
+      setPosting(false);
     }
   }
   async function logout() {
@@ -270,6 +292,7 @@ export function Sidebar({
       </div>
     )}
     {settings && <SettingsModal onClose={() => setSettings(false)} />}
+    {loaderPhase !== "hidden" && loading && <FullLoader title={loading.title} text={loading.text} leaving={loaderPhase === "leaving"} />}
     </>
   );
 }
