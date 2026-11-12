@@ -53,6 +53,26 @@ export const incomeSchema = z.object({
   endMonth: month.nullable().optional(),
   thirteenth: z.boolean().optional(),
   thirteenthMode: z.enum(["DECEMBER", "SPLIT"]).optional(),
+  excludeFromSplit: z.boolean().optional(),
+});
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
+
+export const terminationSchema = z.object({
+  kind: z.enum(["SEM_JUSTA_CAUSA", "ACORDO", "PEDIDO", "JUSTA_CAUSA"]),
+  date: isoDate,
+  /** último mês do app em que o salário ainda entra */
+  lastSalaryMonth: month,
+  items: z
+    .array(
+      z.object({
+        description: text(),
+        amount: cents,
+        startMonth: month,
+        endMonth: month,
+      }),
+    )
+    .max(20),
 });
 
 export const cardSchema = z.object({

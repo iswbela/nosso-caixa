@@ -215,3 +215,20 @@ test("meses antes do início do acompanhamento ficam marcados como não acompanh
   assert.equal(trackingStartOf(g, "u3"), null);
   assert.equal(dashboard(g, "u1", M - 3).saldo.since, M - 2);
 });
+
+test("entradas fora da divisão contam na renda mas não no peso de cada um", () => {
+  const g = {
+    splitMode: "INCOME" as const,
+    members: [
+      { userId: "u1", name: "A", color: "#00f", sharePercent: 0, dailyBudget: 0 },
+      { userId: "u2", name: "B", color: "#f00", sharePercent: 0, dailyBudget: 0 },
+    ],
+    incomes: [
+      { id: "i1", userId: "u1", description: "Salário", amount: 500000, startMonth: M, endMonth: null },
+      { id: "i2", userId: "u2", description: "Salário", amount: 500000, startMonth: M, endMonth: null },
+      { id: "i3", userId: "u2", description: "Saque do FGTS", amount: 3000000, startMonth: M, endMonth: M, excludeFromSplit: true },
+    ] satisfies IncomeIn[],
+  };
+  assert.equal(incomeOf("u2", g.incomes, M), 3500000);
+  assert.equal(shareFractions(g, M).get("u1"), 0.5);
+});

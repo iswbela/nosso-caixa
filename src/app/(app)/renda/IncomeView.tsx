@@ -8,6 +8,17 @@ import { Avatar, MoneyInput } from "@/components/ui";
 import { thirteenthIn } from "@/lib/finance";
 import { brl, pct } from "@/lib/money";
 import { isActive, monthLabel, monthShortLabel } from "@/lib/month";
+import { TERMINATION_LABEL, type TerminationKindT } from "@/lib/termination";
+
+interface TerminationRow {
+  id: string;
+  userId: string;
+  incomeId: string | null;
+  kind: TerminationKindT;
+  date: string;
+}
+
+const brDate = (iso: string) => iso.split("-").reverse().join("/");
 
 interface Summary {
   userId: string;
@@ -32,11 +43,13 @@ export function IncomeView({
   incomes,
   summary,
   splitMode,
+  terminations,
 }: {
   month: number;
   incomes: IncomeData[];
   summary: Summary[];
   splitMode: "INCOME" | "EQUAL" | "CUSTOM";
+  terminations: TerminationRow[];
 }) {
   const { openForm, person, viewerId, isOwner, mutate, people } = useApp();
   const mine = summary.find((s) => s.userId === viewerId);
@@ -81,10 +94,32 @@ export function IncomeView({
                   <span className="money">{brl(s.income)}</span>
                 </div>
                 {list.length === 0 && <div className="label" style={{ padding: "6px 0" }}>Nenhuma renda cadastrada.</div>}
+                {terminations
+                  .filter((t) => t.userId === s.userId)
+                  .map((t) => (
+                    <div className="row" key={t.id}>
+                      <span className="t">
+                        <span className="pill amber">Demissão</span> {TERMINATION_LABEL[t.kind]}
+                        <span className="label"> · último dia {brDate(t.date)}</span>
+                      </span>
+                      {(isOwner || t.userId === viewerId) && (
+                        <button
+                          className="btn sm ghost"
+                          onClick={() =>
+                            confirm("Desfazer a demissão? O salário volta a contar e as entradas da rescisão são apagadas.") &&
+                            mutate("DELETE", `/api/terminations/${t.id}`, undefined, "Demissão desfeita")
+                          }
+                        >
+                          Desfazer
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 {list.map((i) => {
                   const active = isActive(month, i.startMonth, i.endMonth);
                   const canEdit = isOwner || i.userId === viewerId;
                   const bonus = thirteenthIn(i, month);
+                  const canTerminate = canEdit && !i.terminationId && !terminations.some((t) => t.incomeId === i.id) && i.endMonth == null;
                   return (
                     <div className="row" key={i.id} style={{ opacity: active ? 1 : 0.5 }}>
                       <span className="t">
@@ -93,12 +128,18 @@ export function IncomeView({
                           {" "}
                           · {i.endMonth == null ? `desde ${monthShortLabel(i.startMonth)}` : i.endMonth === i.startMonth ? `só ${monthShortLabel(i.startMonth)}` : `${monthShortLabel(i.startMonth)}–${monthShortLabel(i.endMonth)}`}
                           {i.thirteenth && (i.thirteenthMode === "SPLIT" ? " · 13º nas contas de dez e jan" : " · 13º nas contas de jan")}
+                          {i.excludeFromSplit && " · fora da divisão"}
                         </span>
                       </span>
                       <span className="money" style={{ textAlign: "right" }}>
                         {brl(i.amount)}
                         {bonus > 0 && <small className="label" style={{ display: "block" }}>+ {brl(bonus)} de 13º</small>}
                       </span>
+                      {canTerminate && (
+                        <button className="btn sm ghost" title="Encerrar o salário e lançar a rescisão" onClick={() => openForm({ type: "termination", income: i })}>
+                          Demissão
+                        </button>
+                      )}
                       {canEdit && (
                         <button className="icon-btn" aria-label="Editar renda" onClick={() => openForm({ type: "income", initial: i })}>
                           <Icon name="pencil" />

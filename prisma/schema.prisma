@@ -85,6 +85,7 @@ model Group {
   alerts        Alert[]
   boxes         ReserveBox[]
   plans         Plan[]
+  terminations  Termination[]
 }
 
 model Membership {
@@ -119,19 +120,50 @@ model Invite {
 }
 
 model Income {
-  id             String         @id @default(cuid())
-  groupId        String
-  userId         String
-  description    String
-  amount         Int
-  startMonth     Int
-  endMonth       Int? // null = recorrente sem fim
-  thirteenth     Boolean        @default(false) // contempla o décimo terceiro
-  thirteenthMode ThirteenthMode @default(DECEMBER)
-  createdAt      DateTime       @default(now())
-  group          Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id               String         @id @default(cuid())
+  groupId          String
+  userId           String
+  description      String
+  amount           Int
+  startMonth       Int
+  endMonth         Int? // null = recorrente sem fim
+  thirteenth       Boolean        @default(false) // contempla o décimo terceiro
+  thirteenthMode   ThirteenthMode @default(DECEMBER)
+  /// entrada que não pesa na divisão proporcional (verbas de rescisão, FGTS, seguro-desemprego)
+  excludeFromSplit Boolean        @default(false)
+  /// criada por uma demissão; some junto quando a demissão é desfeita
+  terminationId    String?
+  createdAt        DateTime       @default(now())
+  group            Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  termination      Termination?   @relation("TerminationItems", fields: [terminationId], references: [id], onDelete: Cascade)
+  terminations     Termination[]  @relation("TerminatedIncome")
 
   @@index([groupId, userId])
+  @@index([terminationId])
+}
+
+enum TerminationKind {
+  SEM_JUSTA_CAUSA
+  ACORDO
+  PEDIDO
+  JUSTA_CAUSA
+}
+
+/// Demissão registrada numa renda: encerra o salário e cria as entradas da rescisão.
+model Termination {
+  id               String          @id @default(cuid())
+  groupId          String
+  userId           String
+  incomeId         String? // salário encerrado; null se ele foi excluído depois
+  kind             TerminationKind
+  date             String // último dia de trabalho, "AAAA-MM-DD"
+  previousEndMonth Int? // fim do salário antes da demissão, para desfazer
+  createdAt        DateTime        @default(now())
+  group            Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  income           Income?         @relation("TerminatedIncome", fields: [incomeId], references: [id], onDelete: SetNull)
+  items            Income[]        @relation("TerminationItems")
+
+  @@index([groupId])
 }
 
 model Card {
