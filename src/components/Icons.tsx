@@ -43,6 +43,15 @@ const P: Record<string, React.ReactNode> = {
     </>
   ),
   home: <path d="M3 11 12 4l9 7M5 9.5V20h14V9.5M10 20v-5h4v5" />,
+  briefcase: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2.5" />
+      <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 13h18" />
+    </>
+  ),
+  sparkle: <path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />,
+  exit: <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M15 8l4 4-4 4M19 12H9" />,
+  undo: <path d="M4 9h10a5 5 0 0 1 0 10H8M8 5 4 9l4 4" />,
   sun: (
     <>
       <circle cx="12" cy="12" r="4" />

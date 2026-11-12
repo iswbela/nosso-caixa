@@ -506,6 +506,92 @@ button.ccard:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0
 .progress > div { height: 100%; background: var(--green); border-radius: 6px; }
 .invite-box { display: flex; gap: 8px; align-items: center; background: var(--panel-2); border-radius: 10px; padding: 8px 8px 8px 12px; font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
 
+/* ------------------------------------------------------------ renda */
+.inc-layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.inc-panel { flex: 1.7 1 440px; min-width: 0; padding: 22px; display: flex; flex-direction: column; gap: 18px; }
+.inc-side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.inc-side-card { padding: 20px; }
+.inc-help { margin: 4px 0 12px; }
+.inc-field { display: flex; gap: 8px; align-items: flex-start; }
+.inc-field .btn { height: 38px; }
+.inc-rest { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.inc-modes { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.inc-solo-split { padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.inc-solo-split > div { flex: 1 1 150px; min-width: 0; }
+.inc-solo-split p { margin-top: 2px; }
+.link-btn { padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+
+.inc-total { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.inc-total .card-title { margin-bottom: 6px; }
+.inc-bar { display: flex; gap: 3px; height: 9px; }
+.inc-bar > div { flex: 1 1 0; min-width: 3px; border-radius: 4px; }
+.inc-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+.inc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.inc-legend i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.inc-legend b { color: var(--text); }
+
+.inc-group { display: flex; flex-direction: column; gap: 12px; }
+.inc-group + .inc-group { padding-top: 18px; border-top: 1px solid var(--border); }
+.inc-person { display: flex; align-items: center; gap: 10px; }
+.inc-person .avatar { border: 0; }
+.inc-person h2 { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+.inc-person h2 span { color: var(--muted); font-weight: 500; }
+.inc-person .money { font-size: 14px; }
+.inc-empty { padding: 4px 0; }
+
+.inc-card { border: 1px solid var(--border-2); border-radius: 12px; overflow: hidden; }
+.inc-card.off .inc-main { opacity: .55; }
+.inc-main { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; }
+.inc-ic { width: 40px; height: 40px; flex: none; border-radius: 10px; background: var(--blue-soft); color: var(--blue); display: grid; place-items: center; }
+.inc-ic.gray { background: var(--panel-3); color: var(--text-2); }
+.inc-ic svg { width: 18px; height: 18px; }
+.inc-info { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.inc-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inc-title h3 { font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.inc-amount { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.inc-amount .money { font-size: 15px; }
+.inc-amount .label { font-size: 11px; }
+.inc-edit, .inc-foot .btn, .inc-term-btn { height: 36px; }
+.inc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; background: var(--panel-2); border-top: 1px solid var(--border); }
+.inc-foot p { flex: 1 1 240px; font-size: 12px; color: var(--text-2); }
+.inc-foot p b { color: var(--text); }
+.inc-term { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; background: var(--amber-soft); border-top: 1px solid color-mix(in srgb, var(--amber) 30%, transparent); }
+.inc-term-text { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inc-term-text b { font-size: 12.5px; color: #4a3500; }
+.inc-term-text span { font-size: 11.5px; color: #6b4e00; }
+.inc-term-btn { background: color-mix(in srgb, var(--panel) 70%, transparent); border-color: color-mix(in srgb, var(--amber) 55%, transparent); color: #4a3500; }
+.inc-term-btn:hover { background: var(--panel); }
+:root[data-theme="dark"] .inc-term-text b, :root[data-theme="dark"] .inc-term-btn { color: #f5d77a; }
+:root[data-theme="dark"] .inc-term-text span { color: #d9bf6a; }
+.inc-resc { padding: 14px 14px 4px; border-top: 1px solid var(--border); }
+.inc-resc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 4px; }
+.inc-resc-head b { font-size: 12.5px; }
+.inc-resc-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 130px 30px; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.inc-resc-row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inc-resc-row .m { color: var(--muted); font-size: 11.5px; }
+.inc-resc-row .money { text-align: right; }
+.inc-resc-row.on .m { color: var(--blue); font-weight: 600; }
+.inc-resc-total { display: flex; justify-content: space-between; gap: 12px; padding: 12px 34px 10px 0; font-size: 13px; }
+.inc-resc-total .money { font-size: 15px; }
+
+.inc-add { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 1.5px dashed var(--border-2); border-radius: 12px; background: transparent; text-align: left; }
+.inc-add:hover { border-color: var(--blue); }
+.inc-add:hover .inc-ic { color: var(--blue); }
+.inc-add b { display: block; font-size: 13px; font-weight: 600; }
+.inc-add small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+
+@media (max-width: 900px) {
+  .inc-panel { padding: 16px; }
+  .inc-main { padding: 12px; }
+  .inc-edit { width: 36px; padding: 0; }
+  .inc-edit span { display: none; }
+  .inc-foot .btn, .inc-term-btn { width: 100%; }
+  .inc-resc-row { grid-template-columns: minmax(0, 1fr) auto 30px; row-gap: 0; }
+  .inc-resc-row .m { grid-column: 1; grid-row: 2; }
+  .inc-resc-row .money { grid-column: 2; grid-row: 1 / 3; }
+  .inc-resc-row .icon-btn { grid-column: 3; grid-row: 1 / 3; }
+}
+
 /* ------------------------------------------------------------ formulários / modal */
 .modal-bg { position: fixed; inset: 0; background: rgba(10, 12, 18, .45); z-index: 100; display: grid; place-items: center; padding: 16px; animation: fade .15s; }
 .modal { background: var(--panel); border-radius: 16px; width: 100%; max-width: 460px; max-height: calc(100vh - 32px); overflow: auto; box-shadow: var(--shadow-lg); animation: pop .18s; }
