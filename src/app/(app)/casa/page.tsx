@@ -1,12 +1,11 @@
 import { requireContext } from "@/lib/auth";
-import { loadGroup, startMonth } from "@/lib/data";
+import { loadGroup, pageMonth } from "@/lib/data";
 import { division } from "@/lib/finance";
-import { parseMonthKey } from "@/lib/month";
 import { HouseView } from "./HouseView";
 
 export default async function HousePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const ctx = await requireContext();
-  const m = parseMonthKey((await searchParams).m) ?? (await startMonth(ctx.groupId, ctx.user.id));
+  const { m } = await pageMonth(ctx.groupId, ctx.user.id, (await searchParams).m);
   const { group, data, people } = await loadGroup(ctx.groupId, m);
   const div = division(data, m);
   const mine = div.fractions.get(ctx.user.id) ?? 0;

@@ -133,10 +133,6 @@ export function Sidebar({
 
       <div className="sidebar-bottom">
         <nav className="nav">
-          <button onClick={() => setSettings(true)} title="Configurações">
-            <Icon name="settings" />
-            <span className="nav-text">Configurações</span>
-          </button>
           <div className="theme-row" title="Tema" onClick={() => collapsed && applyTheme(theme === "dark" ? "light" : "dark")}>
             <span>
               <Icon name={theme === "dark" ? "moon" : "sun"} />
