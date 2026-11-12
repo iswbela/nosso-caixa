@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
 import { CARD_BANKS, CARD_NETWORKS, NETWORK_LABELS, designKey, findBank, parseDesign } from "@/lib/card-designs";
-import { monthLabel } from "@/lib/month";
+import { MONTHS, currentMonth, monthLabel, monthNum, monthYear, toMonth } from "@/lib/month";
 import { useApp } from "./AppProvider";
 import { CreditCard } from "./CreditCard";
 import Link from "next/link";
@@ -163,6 +163,42 @@ function RecurrenceField({
     </div>
   );
 }
+
+/** Escolha de mês + ano (índice de mês). Selects nativos para funcionar igual em todo navegador. */
+function MonthSelect({ value, onChange, min }: { value: number; onChange: (m: number) => void; min?: number }) {
+  const year = monthYear(value);
+  const now = monthYear(currentMonth());
+  const from = Math.min(now - 5, year, min != null ? monthYear(min) : year);
+  const years = Array.from({ length: Math.max(now + 5, year) - from + 1 }, (_, i) => from + i);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 8 }}>
+      <select className="input" aria-label="Mês" value={monthNum(value)} onChange={(e) => onChange(toMonth(year, Number(e.target.value)))}>
+        {MONTHS.map((name, i) => (
+          <option key={name} value={i + 1} disabled={min != null && toMonth(year, i + 1) < min}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <select
+        className="input"
+        aria-label="Ano"
+        value={year}
+        onChange={(e) => {
+          const m = toMonth(Number(e.target.value), monthNum(value));
+          onChange(min != null ? Math.max(min, m) : m);
+        }}
+      >
+        {years.map((y) => (
+          <option key={y} value={y} disabled={min != null && y < monthYear(min)}>
+            {y}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+type IncomeEnd = "none" | "once" | "until";
 
 function useSubmit(onClose: () => void) {
   const router = useRouter();
@@ -445,8 +481,11 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
 function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClose: () => void }) {
   const { people, viewerId, isOwner, month } = useApp();
   const editing = Boolean(initial?.id);
-  const start = initial?.startMonth ?? month;
-  const rec = recurrenceOf(start, editing ? initial?.endMonth : null);
+  const initialStart = initial?.startMonth ?? month;
+  const initialEnd = editing ? (initial?.endMonth ?? null) : null;
+  const [start, setStart] = useState(initialStart);
+  const [endMode, setEndMode] = useState<IncomeEnd>(initialEnd == null ? "none" : initialEnd === initialStart ? "once" : "until");
+  const [end, setEnd] = useState(initialEnd ?? initialStart + 11);
   const [f, setF] = useState({
     userId: initial?.userId ?? viewerId,
     description: initial?.description ?? "Salário",
@@ -454,15 +493,18 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
     thirteenth: initial?.thirteenth ?? true,
     thirteenthMode: (initial?.thirteenthMode ?? "DECEMBER") as "DECEMBER" | "SPLIT",
   });
-  const [mode, setMode] = useState<Recurrence>(rec.mode);
-  const [n, setN] = useState(rec.n);
   const { busy, error, run } = useSubmit(onClose);
+
+  function pickStart(m: number) {
+    setStart(m);
+    if (end < m) setEnd(m);
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const endMonth = mode === "monthly" ? null : mode === "once" ? start : start + n - 1;
+    const endMonth = endMode === "none" ? null : endMode === "once" ? start : Math.max(start, end);
     // renda de um mês só não tem décimo terceiro
-    const data = { ...f, thirteenth: mode !== "once" && f.thirteenth, startMonth: start, endMonth };
+    const data = { ...f, thirteenth: endMonth !== start && f.thirteenth, startMonth: start, endMonth };
     if (editing) run("PATCH", `/api/incomes/${initial!.id}`, data, "Renda atualizada");
     else run("POST", "/api/incomes", data, "Renda adicionada");
   }
@@ -498,8 +540,24 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
         <Field label="Valor líquido mensal">
           <MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} />
         </Field>
-        <RecurrenceField mode={mode} n={n} start={start} onMode={setMode} onN={setN} />
-        {mode !== "once" && (
+        <div className="field-row">
+          <Field label="Começou em" hint="Primeiro mês em que essa renda entra nas contas">
+            <MonthSelect value={start} onChange={pickStart} />
+          </Field>
+          <Field label="Até quando">
+            <select className="input" value={endMode} onChange={(e) => setEndMode(e.target.value as IncomeEnd)}>
+              <option value="none">Sem data de fim</option>
+              <option value="until">Até um mês específico</option>
+              <option value="once">Só no mês de início</option>
+            </select>
+          </Field>
+        </div>
+        {endMode === "until" && (
+          <Field label="Último mês" hint={`De ${monthLabel(start)} a ${monthLabel(Math.max(start, end))}`}>
+            <MonthSelect value={Math.max(start, end)} onChange={setEnd} min={start} />
+          </Field>
+        )}
+        {endMode !== "once" && (
           <>
             <Switch
               checked={f.thirteenth}

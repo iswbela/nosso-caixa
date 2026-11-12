@@ -11,6 +11,7 @@ export const POST = handler(async (req: Request) => {
     throw new HttpError(403, "Só o dono do grupo lança renda de outras pessoas");
   }
   await assertMember(ctx.groupId, userId);
+  if (data.endMonth != null && data.endMonth < data.startMonth) throw new HttpError(400, "O último mês não pode ser antes do mês de início");
   const income = await prisma.income.create({
     data: { ...data, userId, endMonth: data.endMonth ?? null, groupId: ctx.groupId },
   });
