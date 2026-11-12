@@ -9,6 +9,9 @@ import { useApp } from "./AppProvider";
 import { CreditCard } from "./CreditCard";
 import Link from "next/link";
 import { Field, Modal, MoneyInput, Switch } from "./ui";
+import { thirteenthIn } from "@/lib/finance";
+import { brl } from "@/lib/money";
+import { TERMINATION_KINDS, estimateTermination, type TerminationKindT } from "@/lib/termination";
 import { ShareSelect } from "./Share";
 
 export interface BillData {
@@ -52,6 +55,9 @@ export interface IncomeData {
   endMonth: number | null;
   thirteenth?: boolean;
   thirteenthMode?: "DECEMBER" | "SPLIT";
+  excludeFromSplit?: boolean;
+  /** criada por uma demissão */
+  terminationId?: string | null;
 }
 export interface CardData {
   id: string;
@@ -84,7 +90,8 @@ export type FormRequest =
   | { type: "purchase"; initial?: Partial<PurchaseData> }
   | { type: "income"; initial?: Partial<IncomeData> }
   | { type: "card"; initial?: Partial<CardData> }
-  | { type: "alert"; initial?: Partial<AlertData> };
+  | { type: "alert"; initial?: Partial<AlertData> }
+  | { type: "termination"; income: IncomeData };
 
 export const CATEGORY_LABEL: Record<string, string> = {
   MORADIA: "Moradia",
@@ -492,6 +499,7 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
     amount: initial?.amount ?? 0,
     thirteenth: initial?.thirteenth ?? true,
     thirteenthMode: (initial?.thirteenthMode ?? "DECEMBER") as "DECEMBER" | "SPLIT",
+    excludeFromSplit: initial?.excludeFromSplit ?? false,
   });
   const { busy, error, run } = useSubmit(onClose);
 
@@ -576,6 +584,205 @@ function IncomeForm({ initial, onClose }: { initial?: Partial<IncomeData>; onClo
                   <option value="SPLIT">Em duas parcelas: metade em novembro, metade em dezembro</option>
                 </select>
               </Field>
+            )}
+          </>
+        )}
+        <Switch
+          checked={f.excludeFromSplit}
+          onChange={(v) => setF({ ...f, excludeFromSplit: v })}
+          label="Não conta na divisão da casa"
+          hint="Entra no caixa, mas não aumenta a parte que essa pessoa paga. Bom para FGTS, rescisão e prêmios."
+        />
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Demissão
+
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const monthsLabel = (a: number, b: number) => (a === b ? monthLabel(a) : `${monthLabel(a)} a ${monthLabel(b)}`);
+
+interface ItemEdit {
+  amount?: number;
+  startMonth?: number;
+  off?: boolean;
+}
+
+function TerminationForm({ income, onClose }: { income: IncomeData; onClose: () => void }) {
+  const { person } = useApp();
+  const [f, setF] = useState({
+    kind: "SEM_JUSTA_CAUSA" as TerminationKindT,
+    admission: "",
+    termination: todayIso(),
+    salary: income.amount,
+    noticePaid: true,
+    vestedVacation: false,
+    knowsFgts: false,
+    fgtsBalance: 0,
+    fgtsAnniversary: false,
+    unemployment: true,
+    priorClaims: 0,
+  });
+  const [edits, setEdits] = useState<Record<string, ItemEdit>>({});
+  const [lastSalary, setLastSalary] = useState<number | null>(null);
+  const { busy, error, run } = useSubmit(onClose);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  const fired = f.kind === "SEM_JUSTA_CAUSA" || f.kind === "ACORDO";
+  const valid = ISO.test(f.admission) && ISO.test(f.termination) && f.admission <= f.termination;
+
+  let est: ReturnType<typeof estimateTermination> | null = null;
+  if (valid) {
+    const input = { ...f, fgtsBalance: f.knowsFgts ? f.fgtsBalance : null };
+    const base = estimateTermination(input);
+    const lastSalaryMonth = Math.max(income.startMonth, lastSalary ?? base.lastSalaryMonth);
+    // 13º do ano da saída que a renda cadastrada ainda vai contar, para não somar duas vezes
+    const y = Number(f.termination.slice(0, 4));
+    const ended = { ...income, endMonth: income.endMonth == null ? lastSalaryMonth : Math.min(income.endMonth, lastSalaryMonth) };
+    const counted = thirteenthIn(ended, toMonth(y, 12)) + thirteenthIn(ended, toMonth(y + 1, 1));
+    est = { ...(counted > 0 ? estimateTermination({ ...input, thirteenthCounted: counted }) : base), lastSalaryMonth };
+  }
+  const items = (est?.items ?? []).map((it) => {
+    const e = edits[it.key] ?? {};
+    const start = e.startMonth ?? it.startMonth;
+    return { ...it, amount: e.amount ?? it.amount, startMonth: start, endMonth: start + (it.endMonth - it.startMonth), off: e.off ?? false };
+  });
+  const edit = (key: string, e: ItemEdit) => setEdits((x) => ({ ...x, [key]: { ...x[key], ...e } }));
+  const total = items.filter((i) => !i.off).reduce((s, i) => s + i.amount * (i.endMonth - i.startMonth + 1), 0);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!est) return;
+    run(
+      "POST",
+      `/api/incomes/${income.id}/termination`,
+      {
+        kind: f.kind,
+        date: f.termination,
+        lastSalaryMonth: est.lastSalaryMonth,
+        items: items
+          .filter((i) => !i.off && i.amount > 0)
+          .map(({ description, amount, startMonth, endMonth }) => ({ description, amount, startMonth, endMonth })),
+      },
+      "Demissão registrada",
+    );
+  }
+
+  const name = person(income.userId)?.name;
+  return (
+    <Modal title="Registrar demissão" wide onClose={onClose} footer={<Footer busy={busy} onClose={onClose} label="Registrar demissão" />}>
+      <form id="nc-form" className="modal-body" onSubmit={submit}>
+        {error && <div className="error">{error}</div>}
+        <p className="label" style={{ margin: 0 }}>
+          Encerra <b>{income.description}</b>
+          {name ? ` de ${name}` : ""} e lança o que ainda vai entrar. Os valores são estimativas brutas: confira e ajuste pelo termo de rescisão.
+        </p>
+        <Field label="Tipo de saída" hint={TERMINATION_KINDS.find((k) => k.k === f.kind)?.d}>
+          <select className="input" value={f.kind} onChange={(e) => set("kind", e.target.value as TerminationKindT)}>
+            {TERMINATION_KINDS.map((k) => (
+              <option key={k.k} value={k.k}>
+                {k.t}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="field-row">
+          <Field label="Data de admissão">
+            <input className="input" type="date" required value={f.admission} max={f.termination} onChange={(e) => set("admission", e.target.value)} />
+          </Field>
+          <Field label="Último dia de trabalho">
+            <input className="input" type="date" required value={f.termination} min={f.admission || undefined} onChange={(e) => set("termination", e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Salário bruto" hint="O do holerite, antes dos descontos. Começa com o valor da renda cadastrada.">
+          <MoneyInput value={f.salary} onChange={(v) => set("salary", v)} />
+        </Field>
+        {fired && (
+          <Field label="Aviso prévio">
+            <select className="input" value={f.noticePaid ? "1" : "0"} onChange={(e) => set("noticePaid", e.target.value === "1")}>
+              <option value="1">Indenizado (a empresa paga e a pessoa sai antes)</option>
+              <option value="0">Trabalhado (a data acima já é o fim do aviso)</option>
+            </select>
+          </Field>
+        )}
+        <Switch checked={f.vestedVacation} onChange={(v) => set("vestedVacation", v)} label="Tem férias vencidas" hint="Um período de 12 meses completo sem ter tirado as férias" />
+        {fired && (
+          <>
+            <Switch
+              checked={f.knowsFgts}
+              onChange={(v) => set("knowsFgts", v)}
+              label="Sei o saldo do FGTS desta empresa"
+              hint={f.knowsFgts ? undefined : "Sem o saldo, o app estima 8% do salário por mês de casa"}
+            />
+            {f.knowsFgts && (
+              <Field label="Saldo do FGTS" hint="Está no app FGTS, na conta desta empresa">
+                <MoneyInput value={f.fgtsBalance} onChange={(v) => set("fgtsBalance", v)} />
+              </Field>
+            )}
+            <Switch checked={f.fgtsAnniversary} onChange={(v) => set("fgtsAnniversary", v)} label="Aderiu ao saque-aniversário" hint="Nesse caso só a multa é sacada; o saldo fica no FGTS" />
+          </>
+        )}
+        {f.kind === "SEM_JUSTA_CAUSA" && (
+          <>
+            <Switch checked={f.unemployment} onChange={(v) => set("unemployment", v)} label="Vai pedir o seguro-desemprego" />
+            {f.unemployment && (
+              <Field label="Já recebeu o seguro antes?" hint="Muda a carência e o número de parcelas">
+                <select className="input" value={f.priorClaims} onChange={(e) => set("priorClaims", Number(e.target.value))}>
+                  <option value={0}>Nunca</option>
+                  <option value={1}>Uma vez</option>
+                  <option value={2}>Duas vezes ou mais</option>
+                </select>
+              </Field>
+            )}
+          </>
+        )}
+
+        {!est && <p className="label">Preencha a data de admissão para ver a estimativa.</p>}
+        {est && (
+          <>
+            <Field label="Último salário entra nas contas de" hint="Depois desse mês o salário para de contar. Os meses do app ficam um à frente do recebimento.">
+              <MonthSelect value={est.lastSalaryMonth} onChange={setLastSalary} min={income.startMonth} />
+            </Field>
+            <div className="list-title">O que ainda vai entrar</div>
+            {items.length === 0 && <p className="label">Nada a receber neste tipo de saída.</p>}
+            {items.map((it) => (
+              <div key={it.key} style={{ padding: "10px 0", borderTop: "1px solid var(--border-2)", opacity: it.off ? 0.5 : 1 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Lançar ${it.description}`}
+                    checked={!it.off}
+                    onChange={(e) => edit(it.key, { off: !e.target.checked })}
+                    style={{ appearance: "auto", width: 16, height: 16, background: "none" }}
+                  />
+                  <b style={{ flex: 1 }}>{it.description}</b>
+                  <div style={{ width: 150 }}>
+                    <MoneyInput value={it.amount} onChange={(v) => edit(it.key, { amount: v })} />
+                  </div>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 6, paddingLeft: 24 }}>
+                  <small className="label" style={{ flex: "1 1 180px" }}>
+                    {it.note}
+                    {it.endMonth > it.startMonth && ` · ${monthsLabel(it.startMonth, it.endMonth)}`}
+                  </small>
+                  <div style={{ flex: "0 1 230px" }}>
+                    <MonthSelect value={it.startMonth} onChange={(m) => edit(it.key, { startMonth: m })} />
+                  </div>
+                </div>
+              </div>
+            ))}
+            {items.length > 0 && (
+              <div className="row" style={{ borderTop: "1px solid var(--border-2)" }}>
+                <span className="t">
+                  <b>Total previsto</b>
+                  <small className="label" style={{ display: "block" }}>Entra no caixa e no planejamento, mas não muda a divisão da casa</small>
+                </span>
+                <b className="money">{brl(total)}</b>
+              </div>
             )}
           </>
         )}
@@ -808,5 +1015,7 @@ export function FormHost({ req, onClose }: { req: FormRequest; onClose: () => vo
       return <CardForm initial={req.initial} onClose={onClose} />;
     case "alert":
       return <AlertForm initial={req.initial} onClose={onClose} />;
+    case "termination":
+      return <TerminationForm income={req.income} onClose={onClose} />;
   }
 }

@@ -26,6 +26,8 @@ export interface IncomeIn {
   /** Contempla o décimo terceiro (ausente = não). */
   thirteenth?: boolean;
   thirteenthMode?: ThirteenthModeT;
+  /** Não pesa na divisão proporcional (verbas de rescisão, FGTS, seguro-desemprego). */
+  excludeFromSplit?: boolean;
 }
 export interface CardIn {
   id: string;
@@ -244,7 +246,9 @@ export function shareFractions(g: Pick<GroupData, "splitMode" | "members" | "inc
   const ms = g.members;
   if (ms.length === 0) return fr;
   if (g.splitMode === "INCOME") {
-    const inc = ms.map((mm) => incomeOf(mm.userId, g.incomes, m));
+    // entradas pontuais como a rescisão contam no caixa, mas não mudam quanto cada um paga da casa
+    const forSplit = g.incomes.filter((i) => !i.excludeFromSplit);
+    const inc = ms.map((mm) => incomeOf(mm.userId, forSplit, m));
     const total = inc.reduce((a, b) => a + b, 0);
     ms.forEach((mm, i) => fr.set(mm.userId, total > 0 ? inc[i] / total : 1 / ms.length));
   } else if (g.splitMode === "CUSTOM") {
