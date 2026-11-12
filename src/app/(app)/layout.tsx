@@ -9,9 +9,22 @@ import { Topbar } from "@/components/Topbar";
 import { QuickChat } from "@/components/QuickChat";
 import { MobileAdd } from "@/components/MobileAdd";
 import { parseTabs, TABS_COOKIE } from "@/lib/nav";
+import { FirstLoad } from "@/components/Loader";
 
+type AppContext = Awaited<ReturnType<typeof requireContext>>;
+
+// A sessão é conferida antes do Suspense, para quem não está logado ir direto para o login.
+// O resto (dados do grupo e da página) carrega por trás da tela de carregamento em tela cheia.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireContext();
+  return (
+    <Suspense fallback={<FirstLoad />}>
+      <AppShell ctx={ctx}>{children}</AppShell>
+    </Suspense>
+  );
+}
+
+async function AppShell({ ctx, children }: { ctx: AppContext; children: React.ReactNode }) {
   const [members, cards, contacts, first] = await Promise.all([
     prisma.membership.findMany({
       where: { groupId: ctx.groupId },
@@ -41,18 +54,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const group = { id: ctx.groupId, name: ctx.groups.find((g) => g.id === ctx.groupId)?.name ?? "" };
 
   return (
-    <Suspense>
-      <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)} firstMonth={first} initialChatbot={chatbot} initialTabs={tabs}>
-        <div className="shell">
-          <Sidebar user={user} group={group} groups={ctx.groups} />
-          <main className="main">
-            <Topbar user={user} group={group} />
-            {children}
-          </main>
-        </div>
-        <QuickChat />
-        <MobileAdd />
-      </AppProvider>
-    </Suspense>
+    <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)} firstMonth={first} initialChatbot={chatbot} initialTabs={tabs}>
+      <div className="shell">
+        <Sidebar user={user} group={group} groups={ctx.groups} />
+        <main className="main">
+          <Topbar user={user} group={group} />
+          {children}
+        </main>
+      </div>
+      <QuickChat />
+      <MobileAdd />
+    </AppProvider>
   );
 }
