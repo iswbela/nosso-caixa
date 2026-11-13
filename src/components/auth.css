@@ -1,0 +1,239 @@
+/* ============================================================ Nosso Caixa — entrar / criar conta / convite
+   Cartão de vidro dividido em dois: vitrine escura à esquerda, formulário à direita.
+   Tudo fica sob .au e usa só os tokens do globals.css (--blue, --text, --panel…). */
+
+.au {
+  --au-page: #edf0f6;
+  --au-glass: rgba(255, 255, 255, .58);
+  --au-glass-edge: rgba(255, 255, 255, .85);
+  --au-glass-hl: rgba(255, 255, 255, .9);
+  --au-glass-shadow: 0 40px 90px -30px rgba(30, 58, 138, .32), 0 6px 20px rgba(16, 24, 40, .06);
+  --au-field: rgba(255, 255, 255, .62);
+  --au-field-line: rgba(15, 17, 21, .10);
+  --au-field-focus: #ffffff;
+  --au-blob-a: rgba(37, 99, 235, .42);
+  --au-blob-b: rgba(244, 63, 94, .30);
+  --au-blob-c: rgba(139, 92, 246, .24);
+  --au-side: linear-gradient(165deg, #111a3d 0%, #090c16 72%);
+  --au-side-line: rgba(255, 255, 255, .08);
+
+  /* clip (e não hidden): hidden ainda rola sozinho quando um campo ganha foco */
+  position: relative; isolation: isolate; overflow: hidden; overflow: clip;
+  min-height: 100vh; min-height: 100dvh;
+  display: grid; place-items: center; padding: 32px 24px;
+  background: var(--au-page);
+}
+:root[data-theme="dark"] .au {
+  --au-page: #07080c;
+  --au-glass: rgba(24, 27, 35, .52);
+  --au-glass-edge: rgba(255, 255, 255, .09);
+  --au-glass-hl: rgba(255, 255, 255, .10);
+  --au-glass-shadow: 0 40px 100px -30px rgba(0, 0, 0, .8), 0 0 0 1px rgba(0, 0, 0, .35);
+  --au-field: rgba(255, 255, 255, .045);
+  --au-field-line: rgba(255, 255, 255, .08);
+  --au-field-focus: rgba(255, 255, 255, .07);
+  --au-blob-a: rgba(59, 130, 246, .30);
+  --au-blob-b: rgba(244, 63, 94, .17);
+  --au-blob-c: rgba(124, 58, 237, .20);
+  --au-side: linear-gradient(165deg, #0d1226 0%, #050609 72%);
+  --au-side-line: rgba(255, 255, 255, .07);
+}
+
+/* ------------------------------------------------------------ fundo */
+.au-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.au-blob { position: absolute; border-radius: 50%; filter: blur(70px); will-change: transform; }
+.au-blob.a { width: 520px; height: 520px; left: calc(50% - 640px); top: calc(50% - 470px); background: var(--au-blob-a); animation: au-drift 22s ease-in-out infinite alternate; }
+.au-blob.b { width: 460px; height: 460px; left: calc(50% + 200px); top: calc(50% + 40px); background: var(--au-blob-b); animation: au-drift 26s ease-in-out -8s infinite alternate-reverse; }
+.au-blob.c { width: 340px; height: 340px; left: calc(50% + 260px); top: calc(50% - 430px); background: var(--au-blob-c); animation: au-drift 30s ease-in-out -14s infinite alternate; }
+/* céu estrelado, só no escuro */
+.au-stars { position: absolute; inset: 0; opacity: 0; transition: opacity .3s; }
+:root[data-theme="dark"] .au-stars {
+  opacity: 1;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, .7), transparent 100%),
+    radial-gradient(1px 1px at 27% 64%, rgba(255, 255, 255, .45), transparent 100%),
+    radial-gradient(1.4px 1.4px at 41% 9%, rgba(255, 255, 255, .6), transparent 100%),
+    radial-gradient(1px 1px at 58% 82%, rgba(255, 255, 255, .5), transparent 100%),
+    radial-gradient(1px 1px at 69% 27%, rgba(255, 255, 255, .4), transparent 100%),
+    radial-gradient(1.4px 1.4px at 83% 71%, rgba(255, 255, 255, .55), transparent 100%),
+    radial-gradient(1px 1px at 92% 14%, rgba(255, 255, 255, .6), transparent 100%),
+    radial-gradient(1px 1px at 6% 78%, rgba(255, 255, 255, .45), transparent 100%),
+    radial-gradient(1px 1px at 35% 38%, rgba(255, 255, 255, .3), transparent 100%),
+    radial-gradient(1px 1px at 76% 49%, rgba(255, 255, 255, .3), transparent 100%),
+    radial-gradient(1px 1px at 51% 53%, rgba(255, 255, 255, .25), transparent 100%),
+    radial-gradient(1px 1px at 19% 44%, rgba(255, 255, 255, .35), transparent 100%),
+    radial-gradient(1.4px 1.4px at 88% 91%, rgba(255, 255, 255, .5), transparent 100%),
+    radial-gradient(1px 1px at 45% 93%, rgba(255, 255, 255, .4), transparent 100%);
+}
+
+/* ------------------------------------------------------------ tema (canto de cima) */
+.au-theme {
+  position: absolute; top: 20px; right: 20px; z-index: 3;
+  display: flex; gap: 2px; padding: 4px; border-radius: 999px;
+  background: var(--au-glass); border: 1px solid var(--au-glass-edge);
+  -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%);
+  box-shadow: inset 0 1px 0 var(--au-glass-hl), 0 8px 24px -12px rgba(16, 24, 40, .25);
+}
+.au-theme button {
+  width: 34px; height: 30px; border: 0; border-radius: 999px; background: transparent;
+  display: grid; place-items: center; color: var(--text-2); transition: background .15s, color .15s;
+}
+.au-theme button:hover { color: var(--text); }
+.au-theme button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(16, 24, 40, .14); }
+:root[data-theme="dark"] .au-theme button[aria-pressed="true"] { background: rgba(255, 255, 255, .12); box-shadow: none; }
+.au-theme svg { width: 15px; height: 15px; }
+
+/* ------------------------------------------------------------ cartão de vidro */
+.au-stage { position: relative; width: min(960px, 100%); animation: au-in .35s cubic-bezier(.2, .8, .2, 1) both; }
+.au-shell {
+  position: relative; display: grid; grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  min-height: 620px; padding: 12px; border-radius: 32px;
+  background: var(--au-glass); border: 1px solid var(--au-glass-edge);
+  -webkit-backdrop-filter: blur(28px) saturate(175%); backdrop-filter: blur(28px) saturate(175%);
+  box-shadow: inset 0 1px 0 var(--au-glass-hl), var(--au-glass-shadow);
+}
+.au-stage.solo { width: min(440px, 100%); }
+.au-stage.solo .au-shell { grid-template-columns: 1fr; min-height: 0; }
+
+/* ------------------------------------------------------------ vitrine (lado escuro) */
+.au-side {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; padding: 26px;
+  border-radius: 22px; color: #fff;
+  background: var(--au-side);
+  box-shadow: inset 0 0 0 1px var(--au-side-line);
+}
+.au-brand { display: flex; align-items: center; gap: 10px; }
+.au-brand svg { width: 34px; height: 34px; flex: none; border-radius: 10px; box-shadow: 0 6px 16px -6px rgba(37, 99, 235, .8); }
+.au-brand b { display: block; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.au-brand span { display: block; font-size: 11.5px; color: rgba(255, 255, 255, .62); }
+
+/* aurora: faixas de luz difusas em diagonal sobre uma grade fina que some nas bordas */
+.au-aurora { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.au-aurora i { position: absolute; display: block; border-radius: 50%; transform: rotate(-22deg); }
+.au-aurora .grid {
+  inset: 0; border-radius: 0; transform: none;
+  background-image: linear-gradient(rgba(255, 255, 255, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .07) 1px, transparent 1px);
+  background-size: 32px 32px; background-position: -1px -1px;
+  -webkit-mask-image: radial-gradient(85% 55% at 50% 36%, #000 0%, transparent 80%);
+  mask-image: radial-gradient(85% 55% at 50% 36%, #000 0%, transparent 80%);
+}
+.au-aurora .ray.a { left: -35%; top: 25%; width: 170%; height: 150px; background: linear-gradient(90deg, transparent 0%, #2f6bff 30%, #7c5cf6 64%, transparent 100%); filter: blur(36px); opacity: .9; }
+.au-aurora .ray.b { left: -20%; top: 45%; width: 150%; height: 110px; background: linear-gradient(90deg, transparent 0%, #8b5cf6 28%, #f43f5e 72%, transparent 100%); filter: blur(42px); opacity: .55; }
+.au-aurora .ray.c { left: 6%; top: 22%; width: 110%; height: 34px; background: linear-gradient(90deg, transparent 0%, #7dd3fc 50%, transparent 100%); filter: blur(20px); opacity: .5; }
+.au-side::after { /* brilho azul no pé */
+  content: ""; position: absolute; z-index: -2; left: -20%; right: -20%; bottom: -35%; height: 70%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(37, 99, 235, .34), transparent 70%);
+}
+
+.au-hero {
+  margin-top: auto; padding: 22px 22px 20px; border-radius: 20px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .05));
+  border: 1px solid rgba(255, 255, 255, .16);
+  -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 24px 50px -24px rgba(0, 0, 0, .6);
+}
+.au-eyebrow { font-size: 12px; color: rgba(255, 255, 255, .7); }
+.au-hero h2 { margin-top: 6px; font-size: 25px; line-height: 1.14; font-weight: 600; letter-spacing: -.025em; text-wrap: balance; }
+.au-hero p { margin-top: 10px; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, .74); text-wrap: pretty; }
+.au-split { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, .13); }
+.au-split-head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: rgba(255, 255, 255, .7); }
+.au-split-head .avatar { border-color: transparent; box-shadow: 0 0 0 2px rgba(255, 255, 255, .22); }
+.au-split-bar { display: flex; gap: 4px; margin-top: 10px; height: 6px; }
+.au-split-bar i { display: block; height: 100%; border-radius: 999px; background: #5b8cf7; flex: 56 1 0; }
+.au-split-bar i + i { background: #fb7185; flex: 44 1 0; }
+
+/* ------------------------------------------------------------ formulário */
+.au-main { display: flex; flex-direction: column; justify-content: center; padding: 40px 46px; min-width: 0; }
+.au-main > div { width: 100%; max-width: 360px; margin: 0 auto; }
+.au-stage.solo .au-main { padding: 30px 28px 28px; }
+.au-main h1 { font-size: 27px; line-height: 1.15; font-weight: 650; letter-spacing: -.03em; text-wrap: balance; }
+.au-lead { margin-top: 8px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.au-lead b { color: var(--text); font-weight: 600; }
+.au-form { display: flex; flex-direction: column; gap: 16px; margin-top: 28px; }
+.au .error { border-radius: 12px; padding: 11px 14px; font-size: 12.5px; }
+
+.au-field { display: flex; flex-direction: column; gap: 7px; }
+.au-field label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.au-field small { font-size: 11.5px; color: var(--muted); }
+.au-control {
+  display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 14px;
+  border-radius: 14px; background: var(--au-field); border: 1px solid var(--au-field-line);
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.au-control:focus-within { background: var(--au-field-focus); border-color: var(--blue); box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 18%, transparent); }
+.au-control > svg { width: 17px; height: 17px; flex: none; color: var(--faint); transition: color .15s; }
+.au-control:focus-within > svg { color: var(--blue); }
+.au-control input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 14px; color: var(--text); }
+.au-control input::placeholder { color: var(--faint); }
+.au-control input:-webkit-autofill { -webkit-text-fill-color: var(--text); caret-color: var(--text); transition: background-color 99999s ease-out 0s; }
+/* selo verde quando o campo está válido (só no cadastro) */
+.au-ok { width: 20px; height: 20px; flex: none; margin-right: 8px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: #fff; opacity: 0; transform: scale(.6); transition: opacity .15s, transform .15s; }
+.au-ok svg { width: 12px; height: 12px; }
+.au-control input:not(:placeholder-shown):valid ~ .au-ok { opacity: 1; transform: none; }
+.au-eye { width: 36px; height: 36px; flex: none; border: 0; border-radius: 10px; background: transparent; display: grid; place-items: center; color: var(--muted); }
+.au-eye:hover { color: var(--text); background: var(--au-field); }
+.au-eye svg { width: 17px; height: 17px; }
+
+.au-check { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; cursor: pointer; font-size: 13px; color: var(--text-2); user-select: none; }
+.au-check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.au-check i {
+  width: 20px; height: 20px; flex: none; border-radius: 7px; display: grid; place-items: center;
+  background: var(--au-field); border: 1px solid var(--border-2); color: #fff;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+.au-check i svg { width: 13px; height: 13px; opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; }
+.au-check input:checked + i { background: var(--blue); border-color: var(--blue); }
+.au-check input:checked + i svg { opacity: 1; transform: none; }
+.au-check input:focus-visible + i { box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 22%, transparent); }
+
+.au-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 48px; padding: 0 18px;
+  border: 0; border-radius: 14px; font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 88%, #fff), var(--blue-600));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 14px 26px -12px color-mix(in srgb, var(--blue) 80%, transparent);
+  transition: filter .15s, transform .08s;
+}
+.au-btn:hover { filter: brightness(1.07); }
+.au-btn:active { transform: translateY(1px); }
+.au-btn:disabled { opacity: .65; cursor: default; filter: none; }
+.au-btn:focus-visible, .au-eye:focus-visible, .au-theme button:focus-visible, .au-alt a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.au-btn svg { width: 16px; height: 16px; transition: transform .15s; }
+.au-btn:hover:not(:disabled) svg { transform: translateX(3px); }
+.au-btn.ghost { color: var(--text); background: var(--au-field); box-shadow: inset 0 0 0 1px var(--au-field-line); }
+.au-btn.ghost:hover { filter: none; background: var(--au-field-focus); }
+.au-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
+
+.au-alt { margin-top: 22px; text-align: center; font-size: 13px; color: var(--muted); }
+.au-alt a { color: var(--blue); font-weight: 600; border-radius: 4px; }
+.au-alt a:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------ celular */
+@media (max-width: 860px) {
+  .au { place-items: start center; padding: 72px 12px 28px; }
+  .au-theme { top: 16px; right: 12px; }
+  .au-blob.a { left: -220px; top: -160px; }
+  .au-blob.b { left: auto; right: -220px; top: auto; bottom: -120px; }
+  .au-blob.c { display: none; }
+  .au-shell { grid-template-columns: 1fr; min-height: 0; padding: 8px; border-radius: 26px; }
+  .au-side { padding: 18px; border-radius: 19px; }
+  .au-aurora .ray.a { top: 4%; height: 110px; }
+  .au-aurora .ray.b { top: 34%; height: 80px; }
+  .au-aurora .ray.c { top: 2%; }
+  .au-hero { margin-top: 30px; padding: 16px 16px 15px; border-radius: 16px; }
+  .au-hero h2 { font-size: 20px; }
+  .au-hero p, .au-split { display: none; }
+  .au-main, .au-stage.solo .au-main { padding: 26px 16px 22px; }
+  .au-main h1 { font-size: 24px; }
+  .au-form { margin-top: 22px; }
+  .au-control { height: 52px; }
+  .au-control input { font-size: 16px; }
+  .au-btn { height: 52px; font-size: 15px; }
+  .au-check { font-size: 14px; }
+}
+
+@keyframes au-in { from { opacity: 0; transform: translateY(12px) scale(.985); } }
+@keyframes au-drift { to { transform: translate(40px, 30px) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) {
+  .au-stage, .au-blob { animation: none; }
+}

@@ -16,6 +16,6 @@ export const POST = handler(async (req: Request) => {
   const user = await prisma.user.findUnique({ where: { email: data.email } });
   const ok = await bcrypt.compare(data.password, user?.passwordHash ?? DUMMY);
   if (!user || !ok) throw new HttpError(401, "E-mail ou senha incorretos");
-  await createSessionCookie(user.id);
+  await createSessionCookie(user.id, data.remember ?? true);
   return json({ ok: true });
 });

@@ -9,10 +9,10 @@ export function AcceptInvite({ code }: { code: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div className="au-actions">
       {error && <div className="error">{error}</div>}
       <button
-        className="btn primary"
+        className="au-btn"
         disabled={busy}
         onClick={async () => {
           setBusy(true);

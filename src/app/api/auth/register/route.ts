@@ -21,6 +21,6 @@ export const POST = handler(async (req: Request) => {
       .catch(() => false);
   }
   if (!joined) await createGroup(user.id, `Casa de ${data.name.split(" ")[0]}`);
-  await createSessionCookie(user.id);
+  await createSessionCookie(user.id, data.remember ?? true);
   return json({ ok: true }, 201);
 });

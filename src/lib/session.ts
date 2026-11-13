@@ -3,6 +3,8 @@ import { SignJWT, jwtVerify } from "jose";
 
 export const SESSION_COOKIE = "nc_session";
 export const SESSION_DAYS = 30;
+/** Sem "permanecer conectado": o cookie some ao fechar o navegador e o token vale só isto. */
+export const SESSION_SHORT_HOURS = 12;
 
 function secret() {
   const s = process.env.AUTH_SECRET;
@@ -10,12 +12,12 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function signSession(userId: string): Promise<string> {
+export async function signSession(userId: string, remember = true): Promise<string> {
   return new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_DAYS}d`)
+    .setExpirationTime(remember ? `${SESSION_DAYS}d` : `${SESSION_SHORT_HOURS}h`)
     .sign(secret());
 }
 

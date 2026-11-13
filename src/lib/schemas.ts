@@ -19,10 +19,12 @@ export const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email("E-mail inválido").max(160),
   password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres").max(200),
   invite: z.string().max(64).optional(),
+  remember: z.boolean().optional(),
 });
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("E-mail inválido"),
   password: z.string().min(1, "Informe a senha"),
+  remember: z.boolean().optional(),
 });
 
 export const groupSchema = z.object({ name: text(60) });

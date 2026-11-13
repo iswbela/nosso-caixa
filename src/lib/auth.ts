@@ -7,14 +7,15 @@ import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession } from "./sess
 
 export const MEMBER_COLORS = ["#2563eb", "#f43f5e", "#16a34a", "#f59e0b", "#8b5cf6", "#0891b2", "#db2777", "#65a30d"];
 
-export async function createSessionCookie(userId: string) {
-  const token = await signSession(userId);
+/** `remember` = "Permanecer conectado": 30 dias. Sem ele, cookie de sessão (sem maxAge) e token curto. */
+export async function createSessionCookie(userId: string, remember = true) {
+  const token = await signSession(userId, remember);
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_DAYS * 86400,
+    ...(remember ? { maxAge: SESSION_DAYS * 86400 } : {}),
   });
 }
 
