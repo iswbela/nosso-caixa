@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : "standalone",
   outputFileTracingRoot: path.join(__dirname),
   poweredByHeader: false,
+  // Voltar para uma tela vista há pouco é instantâneo (o cache do navegador guarda 30 s).
+  // Qualquer lançamento chama router.refresh(), que joga esse cache fora.
+  experimental: { staleTimes: { dynamic: 30 } },
   async headers() {
     return [
       {

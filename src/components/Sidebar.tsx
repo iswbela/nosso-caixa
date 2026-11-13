@@ -125,6 +125,20 @@ export function Sidebar({
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   // Celular: as abas escolhidas nas configurações ficam embaixo; o menu completo abre pelo botão do topo.
   const TABS = tabs.map((h) => ALL_SCREENS.find((i) => i.href === h)).filter((i) => !!i);
+
+  // A aba tocada acende na hora (o fundo desliza até ela), sem esperar a tela nova chegar do servidor.
+  const [tapped, setTapped] = useState<string | null>(null);
+  useEffect(() => setTapped(null), [pathname]);
+  const routeTab = TABS.findIndex((t) => isActive(t.href));
+  const tappedTab = tapped ? TABS.findIndex((t) => t.href === tapped) : -1;
+  const activeTab = tappedTab >= 0 ? tappedTab : routeTab;
+  // Fora das abas (tela aberta pelo menu), o fundo some onde estava em vez de pular para o início.
+  const lastTab = useRef(Math.max(0, activeTab));
+  if (activeTab >= 0) lastTab.current = activeTab;
+  function tapTab(e: React.MouseEvent, href: string) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    setTapped(href);
+  }
   const ALL = ALL_SCREENS;
 
   return (
@@ -220,8 +234,19 @@ export function Sidebar({
 
     {/* Celular: barra de abas + gaveta "Mais" */}
     <nav className="tabbar" aria-label="Navegação" style={{ gridTemplateColumns: `repeat(${TABS.length}, 1fr)` }}>
-      {TABS.map((t) => (
-        <Link key={t.href} href={t.href + q} className={isActive(t.href) ? "active" : ""} aria-current={isActive(t.href) ? "page" : undefined}>
+      <span
+        className={`tab-pill${activeTab < 0 ? " off" : ""}`}
+        style={{ "--n": TABS.length, "--i": lastTab.current } as React.CSSProperties}
+        aria-hidden="true"
+      />
+      {TABS.map((t, i) => (
+        <Link
+          key={t.href}
+          href={t.href + q}
+          className={i === activeTab ? "active" : ""}
+          aria-current={i === routeTab ? "page" : undefined}
+          onClick={(e) => tapTab(e, t.href)}
+        >
           <Icon name={t.tabIcon ?? t.icon} />
           {t.short}
         </Link>
