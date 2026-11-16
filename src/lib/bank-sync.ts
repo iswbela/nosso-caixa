@@ -89,7 +89,7 @@ export async function syncConnection(connectionId: string): Promise<SyncResult> 
             amount: d.amount,
             installments: d.installments,
             firstMonth: d.firstMonth,
-            purchasedAt: dayToDate(d.date),
+            purchasedAt: d.at ? new Date(d.at) : dayToDate(d.date),
             externalId: d.externalId,
             provisional: true,
           },

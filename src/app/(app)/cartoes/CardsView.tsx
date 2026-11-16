@@ -16,8 +16,8 @@ import { exportInvoicePdf, slug } from "@/lib/pdf-export";
 import { contactPart, ownCost, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
 
-/** `day`: data da compra (AAAA-MM-DD), usada para agrupar a lista por dia */
-type Item = { purchase: PurchaseData; day: string; amount: number; index: number; total: number };
+/** `day`: data da compra (AAAA-MM-DD), usada para agrupar a lista por dia; `time`: "14:32", ou null quando só se sabe o dia */
+type Item = { purchase: PurchaseData; day: string; time: string | null; amount: number; index: number; total: number };
 
 const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
@@ -79,7 +79,7 @@ export function CardsView({
   const ownTotal = items.reduce((s, i) => s + ownCost(i.purchase, i.amount), 0);
   const offTotal = (cur?.offItems ?? []).reduce((s, i) => s + i.amount, 0);
   const provisionalCount = (cur?.items ?? []).filter((i) => i.purchase.provisional).length;
-  const cols = contact ? 6 : 5;
+  const cols = contact ? 7 : 6;
   const [exporting, setExporting] = useState(false);
 
   /** Exporta o que está na tabela: respeita "Todas" / "Só fulano" e o filtro de texto. */
@@ -250,6 +250,7 @@ export function CardsView({
                 <table className="table">
                   <thead>
                     <tr>
+                      <th className="time-col">Hora</th>
                       <th>Compra</th>
                       <th>Parcela</th>
                       <th>Dividir com</th>
@@ -279,6 +280,7 @@ export function CardsView({
                         </tr>
                         {group.map((i) => (
                       <tr key={i.purchase.id}>
+                        <td className="time-col muted">{i.time ?? ""}</td>
                         <td style={{ fontWeight: 600 }}>
                           {i.purchase.description}
                           {i.purchase.offInvoice && (
@@ -477,10 +479,8 @@ function MobileCards({
           <Icon name="right" />
         </button>
         <div className="fi-meta">
-          <span>
-            {meta}
-            {p.offInvoice ? ` · ${shortDay(i.day)}` : ""}
-          </span>
+          {/* fora da fatura a lista não é agrupada por dia: o dia vem junto da hora */}
+          <span>{[p.offInvoice ? [shortDay(i.day), i.time].filter(Boolean).join(", ") : i.time, meta].filter(Boolean).join(" · ")}</span>
           {p.provisional && (
             <span className="pill blue" title="Trazida pelo Open Finance. Será conferida quando a fatura for importada.">
               Provisória

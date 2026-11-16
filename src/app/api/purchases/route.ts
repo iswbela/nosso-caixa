@@ -4,6 +4,7 @@ import { ACTIVE_PURCHASE } from "@/lib/data";
 import { apiContext, body, handler, json } from "@/lib/api";
 import { purchaseSchema } from "@/lib/schemas";
 import { assertCard, shareFields } from "@/lib/guards";
+import { brDay } from "@/lib/purchase-time";
 
 const createSchema = purchaseSchema.extend({
   /**
@@ -52,7 +53,9 @@ export const POST = handler(async (req: Request) => {
   const { reconcile, ...data } = await body(req, createSchema);
   await assertCard(ctx.groupId, data.cardId);
   const share = await shareFields(ctx.groupId, { ...data, contactId: data.contactId ?? null });
-  const date = data.purchasedAt ?? new Date();
+  // compra de hoje (formulário, chat sem data ou "hoje"): guarda a hora em que foi lançada
+  const now = new Date();
+  const date = data.purchasedAt && brDay(data.purchasedAt) !== brDay(now) ? data.purchasedAt : now;
   const tagging = Boolean(reconcile && share.contactId && !data.recurring);
 
   if (tagging) {
@@ -70,6 +73,7 @@ export const POST = handler(async (req: Request) => {
     data: {
       ...data,
       ...share,
+      purchasedAt: date,
       offInvoice: data.offInvoice ?? (tagging && (await statementCovers(ctx.groupId, data.cardId, data.firstMonth, date))),
       installments: data.recurring ? 1 : data.installments,
       endMonth: data.recurring ? (data.endMonth ?? null) : null,

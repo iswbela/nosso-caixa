@@ -4,6 +4,7 @@ import { HttpError, apiContext, body, handler, json } from "@/lib/api";
 import { dayToDate, importSchema } from "@/lib/schemas";
 import { assertCard } from "@/lib/guards";
 import { matchProvisional } from "@/lib/open-finance";
+import { brDay, isDayOnly } from "@/lib/purchase-time";
 
 // Importa os gastos de uma fatura (CSV/OFX já lidos no navegador) para UM cartão.
 // Com `commit: false` só aponta o que já existe no cartão; com `commit: true` grava,
@@ -43,7 +44,7 @@ export const POST = handler(async (req: Request) => {
   });
   const replaces = matchProvisional(
     items.map((i, n) => ({ amount: i.amount, installments: i.installments, firstMonth: i.firstMonth, date: data.rows[n].date })),
-    provisional.map((p) => ({ ...p, date: p.purchasedAt.toISOString().slice(0, 10) })),
+    provisional.map((p) => ({ ...p, date: brDay(p.purchasedAt) })),
   );
 
   if (data.commit) {
@@ -73,10 +74,13 @@ export const POST = handler(async (req: Request) => {
         if (!p) continue;
         const it = items[n];
         const keepShare = !it.shared && !it.contactId;
+        // a fatura só traz o dia: se o banco mandou o horário no mesmo dia, ele fica
+        const keepTime = !isDayOnly(p.purchasedAt) && brDay(p.purchasedAt) === data.rows[n].date;
         await tx.cardPurchase.update({
           where: { id: p.id },
           data: {
             ...it,
+            ...(keepTime ? { purchasedAt: p.purchasedAt } : {}),
             ...(keepShare ? { shared: p.shared, contactId: p.contactId, contactPercent: p.contactPercent } : {}),
             provisional: false,
             importId: created.id,
