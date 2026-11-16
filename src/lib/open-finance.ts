@@ -5,6 +5,7 @@
 
 import { invoiceMonthFor } from "./finance.ts";
 import { cleanTitle } from "./statement.ts";
+import { realInstant } from "./purchase-time.ts";
 
 /** Campos usados de uma transação da Pluggy (GET /transactions). */
 export interface PluggyTransaction {
@@ -36,6 +37,8 @@ export interface PurchaseDraft {
   firstMonth: number;
   /** "AAAA-MM-DD" */
   date: string;
+  /** Momento exato (ISO), quando o banco manda o horário da compra. */
+  at?: string;
 }
 
 export type Skip = { skip: string };
@@ -66,6 +69,7 @@ export function toPurchase(card: { closingDay: number; dueDay: number }, t: Plug
   if (installment > 1) return { skip: "Parcela seguinte de uma compra parcelada" };
 
   const date = isoDay(meta.purchaseDate || t.date);
+  const at = realInstant(meta.purchaseDate, date) ?? realInstant(t.date, date);
   const name = t.merchant?.name || t.description || t.descriptionRaw || "Compra no cartão";
   // a Pluggy manda "Loja 1/4" (sem o traço da fatura): o número da parcela já veio nos metadados
   const cleaned = cleanTitle(name.replace(/\s*-?\s*(?:parcela\s*)?\d{1,2}\s*\/\s*\d{1,2}\s*$/i, "") || name);
@@ -76,6 +80,7 @@ export function toPurchase(card: { closingDay: number; dueDay: number }, t: Plug
     installments,
     firstMonth: invoiceMonthFor(card, date),
     date,
+    ...(at ? { at: at.toISOString() } : {}),
   };
 }
 
