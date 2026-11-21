@@ -26,6 +26,8 @@ export interface ContactLite {
   id: string;
   name: string;
   defaultPercent: number;
+  /** foto pequena em data URL; sem foto, o avatar mostra a inicial */
+  photo: string | null;
 }
 
 interface Ctx {

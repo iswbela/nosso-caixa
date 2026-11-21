@@ -143,17 +143,24 @@ async function main() {
     buy(nubank, ana.id, "Notebook novo", 6480, CUR - 1, 11, { installments: 12 }),
     buy(inter, bruno.id, "Pneus do carro", 1860, CUR - 1, 4, { installments: 4 }),
     buy(casa, bruno.id, "Sofá retrátil", 3150, CUR + 1, 2, { installments: 6, shared: true }),
-    // com pessoas de fora do grupo
-    buy(nubank, ana.id, "Presente da mãe (metade da Mari)", 680, CUR, 14, { contactId: mari.id, contactPercent: 50 }),
-    buy(nubank, ana.id, "Passagem da Mari", 890, CUR - 1, 19, { contactId: mari.id, contactPercent: 100 }),
-    buy(inter, bruno.id, "Ingressos do show (Caio)", 540, CUR, 8, { contactId: caio.id, contactPercent: 100 }),
-    buy(inter, bruno.id, "Churrasco com Caio", 360, CUR - 1, 23, { contactId: caio.id, contactPercent: 50 }),
     // só controle: não soma na fatura
     buy(casa, ana.id, "Detalhe: itens de limpeza (dentro do mercado)", 160, CUR, 6, { offInvoice: true, shared: true }),
     // futura
     buy(nubank, ana.id, "Hotel do fim de ano", 2400, CUR + 1, 5, { installments: 3, shared: true }),
   );
   await prisma.cardPurchase.createMany({ data: purchases });
+
+  // divididas com pessoas (de fora ou do grupo): cada uma grava junto quem divide
+  const withC = (contactId, weight = 1, amount = 0) => ({ contactId, weight, amount });
+  const withU = (userId, weight = 1, amount = 0) => ({ userId, weight, amount });
+  const split = (data, rows, mode = "EQUAL", ownerWeight = 1) =>
+    prisma.cardPurchase.create({ data: { ...data, splitMode: mode, ownerWeight, splits: { create: rows } } });
+  await split(buy(nubank, ana.id, "Presente da mãe (metade da Mari)", 680, CUR, 14), [withC(mari.id)]);
+  await split(buy(nubank, ana.id, "Passagem da Mari", 890, CUR - 1, 19), [withC(mari.id)], "SHARES", 0);
+  await split(buy(inter, bruno.id, "Ingressos do show (Caio)", 540, CUR, 8), [withC(caio.id)], "SHARES", 0);
+  await split(buy(inter, bruno.id, "Churrasco com Caio", 360, CUR - 1, 23), [withC(caio.id)]);
+  await split(buy(nubank, ana.id, "Pizza com Mari e Caio", 186.4, CUR, 16), [withC(mari.id), withC(caio.id)]);
+  await split(buy(inter, bruno.id, "Presente de aniversário do pai", 300, CUR, 11), [withU(ana.id, 1, r(120)), withC(mari.id, 1, r(80))], "VALUES");
 
   // ---------- Fatura importada (Importar) ----------
   const imported = [

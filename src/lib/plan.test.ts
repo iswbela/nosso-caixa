@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { GroupData } from "./finance.ts";
+import { contactSplit, type GroupData } from "./finance.ts";
 import { toMonth } from "./month.ts";
 import { basisMonth, cardParts, invoiceClosed, monthlyToGoal, planChanges, projectPlan, snapshotOf, spendHints, type BasisMonth } from "./plan.ts";
 
@@ -24,7 +24,7 @@ function group(): GroupData {
       { id: "p1", cardId: "c1", description: "Geladeira", amount: 300000, installments: 3, firstMonth: NOV, recurring: false, endMonth: null, shared: false },
       { id: "p2", cardId: "c1", description: "Streaming", amount: 5000, installments: 1, firstMonth: NOV - 3, recurring: true, endMonth: null, shared: false },
       { id: "p3", cardId: "c1", description: "Mercado", amount: 60000, installments: 1, firstMonth: NOV, recurring: false, endMonth: null, shared: true },
-      { id: "p4", cardId: "c1", description: "Jantar com a Maria", amount: 20000, installments: 1, firstMonth: NOV, recurring: false, endMonth: null, shared: false, contactId: "x", contactPercent: 50 },
+      { id: "p4", cardId: "c1", description: "Jantar com a Maria", amount: 20000, installments: 1, firstMonth: NOV, recurring: false, endMonth: null, ...contactSplit("x", 50) },
     ],
     bills: [
       { id: "b1", payerId: "a", title: "Aluguel", amount: 200000, dueDay: 5, category: "MORADIA", shared: true, housing: true, estimated: false, icon: "home", note: null, startMonth: NOV - 12, endMonth: null },
@@ -139,7 +139,7 @@ test("projectPlan soma como a receber a parte de quem é de fora, sem contar dua
 
 test("lançamento fora da fatura só entra como a receber", () => {
   const g = group();
-  g.purchases.push({ id: "p5", cardId: "c1", description: "Uber da Maria", amount: 3000, installments: 1, firstMonth: NOV, recurring: false, endMonth: null, shared: false, contactId: "x", contactPercent: 100, offInvoice: true });
+  g.purchases.push({ id: "p5", cardId: "c1", description: "Uber da Maria", amount: 3000, installments: 1, firstMonth: NOV, recurring: false, endMonth: null, ...contactSplit("x", 100), offInvoice: true });
   const b = basisMonth(g, ["a"], NOV, today);
   const before = basisMonth(group(), ["a"], NOV, today);
   assert.equal(b.cards, before.cards); // a fatura não muda

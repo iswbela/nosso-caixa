@@ -1,6 +1,6 @@
 import { requireContext } from "@/lib/auth";
 import { loadGroup, pageMonth } from "@/lib/data";
-import { division } from "@/lib/finance";
+import { division, itemShare } from "@/lib/finance";
 import { HouseView } from "./HouseView";
 
 export default async function HousePage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
@@ -27,7 +27,7 @@ export default async function HousePage({ searchParams }: { searchParams: Promis
       estimated: i.estimated,
       dueDay: dueOf(i.key) ?? 1,
       paid: paid.has(`${k}:${refId}:${m}`),
-      share: Math.round(i.amount * mine),
+      share: itemShare(i, ctx.user.id, mine),
     };
   });
   return (

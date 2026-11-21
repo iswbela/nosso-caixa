@@ -6,6 +6,9 @@ import { parseMonthKey } from "./month";
 /** Compras que contam: as de faturas importadas e depois desfeitas ficam de fora. */
 export const ACTIVE_PURCHASE = { OR: [{ importId: null }, { import: { undoneAt: null } }] };
 
+/** Campos de cada pessoa da divisão de uma compra. */
+export const SPLIT_SELECT = { contactId: true, userId: true, weight: true, amount: true } as const;
+
 /** Carrega os dados do grupo necessários para calcular o mês `m` (e alguns meses ao redor). */
 export async function loadGroup(groupId: string, m: number) {
   const window = { gte: m - 72 };
@@ -21,6 +24,7 @@ export async function loadGroup(groupId: string, m: number) {
     prisma.cardPurchase.findMany({
       where: { groupId, AND: [ACTIVE_PURCHASE, { OR: [{ recurring: true }, { firstMonth: window }] }] },
       orderBy: { purchasedAt: "desc" },
+      include: { splits: { select: SPLIT_SELECT, orderBy: { id: "asc" } } },
     }),
     prisma.bill.findMany({ where: { groupId }, orderBy: [{ dueDay: "asc" }, { amount: "desc" }] }),
     prisma.payment.findMany({ where: { groupId, month: { gte: m - 12, lte: m + 12 } } }),
@@ -39,6 +43,7 @@ export async function loadGroup(groupId: string, m: number) {
     }),
   );
 
+  const memberIds = new Set(members.map((mm) => mm.userId));
   const data: GroupData = {
     splitMode: group.splitMode,
     housingTarget: group.housingTarget,
@@ -52,7 +57,12 @@ export async function loadGroup(groupId: string, m: number) {
     })),
     incomes,
     cards,
-    purchases,
+    // quem saiu do grupo ou é o próprio dono do cartão não divide a compra: a parte volta para quem pagou
+    purchases: purchases.map((p) => {
+      const owner = cards.find((c) => c.id === p.cardId)?.ownerId;
+      const ok = p.splits.filter((s) => !s.userId || (s.userId !== owner && memberIds.has(s.userId)));
+      return ok.length === p.splits.length ? p : { ...p, splits: ok };
+    }),
     bills: bills.map((b) => ({ ...b, category: b.category })),
     payments,
     settlements,

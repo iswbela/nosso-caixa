@@ -32,15 +32,18 @@ export const POST = handler(async (req: Request) => {
     firstMonth: data.invoiceMonth - (r.installment - 1),
     purchasedAt: dayToDate(r.date),
     shared: r.contactId ? false : r.shared,
+    // dividida com uma pessoa de fora: meio a meio ou tudo dela
+    ...(r.contactId ? { splitMode: r.contactPercent >= 100 ? "SHARES" : "EQUAL", ownerWeight: r.contactPercent >= 100 ? 0 : 1 } : {}),
     contactId: r.contactId,
-    contactPercent: r.contactId ? r.contactPercent : 0,
   }));
+  const splitsOf = (contactId: string | null) =>
+    contactId ? { splits: { create: [{ contactId, userId: null, weight: 1, amount: 0 }] } } : {};
 
   // Compras provisórias (Open Finance) deste cartão: a linha da fatura que bate com uma delas a substitui.
   const months = items.map((i) => i.firstMonth);
   const provisional = await prisma.cardPurchase.findMany({
     where: { groupId: ctx.groupId, cardId: data.cardId, provisional: true, firstMonth: { gte: Math.min(...months) - 1, lte: Math.max(...months) + 1 } },
-    select: { id: true, description: true, amount: true, installments: true, firstMonth: true, purchasedAt: true, shared: true, contactId: true, contactPercent: true },
+    select: { id: true, description: true, amount: true, installments: true, firstMonth: true, purchasedAt: true },
   });
   const replaces = matchProvisional(
     items.map((i, n) => ({ amount: i.amount, installments: i.installments, firstMonth: i.firstMonth, date: data.rows[n].date })),
@@ -72,8 +75,8 @@ export const POST = handler(async (req: Request) => {
       for (const [n, id] of replaces.entries()) {
         const p = id ? byId.get(id) : undefined;
         if (!p) continue;
-        const it = items[n];
-        const keepShare = !it.shared && !it.contactId;
+        const { contactId, shared, splitMode, ownerWeight, ...it } = items[n];
+        const keepShare = !shared && !contactId;
         // a fatura só traz o dia: se o banco mandou o horário no mesmo dia, ele fica
         const keepTime = !isDayOnly(p.purchasedAt) && brDay(p.purchasedAt) === data.rows[n].date;
         await tx.cardPurchase.update({
@@ -81,17 +84,18 @@ export const POST = handler(async (req: Request) => {
           data: {
             ...it,
             ...(keepTime ? { purchasedAt: p.purchasedAt } : {}),
-            ...(keepShare ? { shared: p.shared, contactId: p.contactId, contactPercent: p.contactPercent } : {}),
+            ...(keepShare
+              ? {}
+              : { shared, splitMode: splitMode ?? "EQUAL", ownerWeight: ownerWeight ?? 1, splits: { deleteMany: {}, ...splitsOf(contactId).splits } }),
             provisional: false,
             importId: created.id,
           },
         });
       }
-      await tx.cardPurchase.createMany({
-        data: items
-          .filter((_, n) => !replaces[n])
-          .map((i) => ({ ...i, groupId: ctx.groupId, cardId: data.cardId, createdById: ctx.user.id, importId: created.id })),
-      });
+      const fresh = items.filter((_, n) => !replaces[n]).map((i) => ({ ...i, groupId: ctx.groupId, cardId: data.cardId, createdById: ctx.user.id, importId: created.id }));
+      // com pessoa: uma a uma, para gravar a divisão junto; sem pessoa: todas de uma vez
+      for (const { contactId, ...i } of fresh.filter((f) => f.contactId)) await tx.cardPurchase.create({ data: { ...i, ...splitsOf(contactId) } });
+      await tx.cardPurchase.createMany({ data: fresh.filter((f) => !f.contactId).map(({ contactId: _c, ...i }) => i) });
       return created;
     });
     const replaced = replaces.filter(Boolean).length;

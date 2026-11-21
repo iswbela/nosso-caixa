@@ -1,5 +1,5 @@
 // Dados dos cards opcionais da visão geral. Regras puras (sem banco), valores em centavos.
-import { balance, installmentFor, ownCost, shareFractions, type GroupData, type PurchaseIn } from "./finance.ts";
+import { balance, installmentFor, memberPart, ownCost, shareFractions, type GroupData, type PurchaseIn } from "./finance.ts";
 import { isActive } from "./month.ts";
 
 /** Parte de quem está logado em uma parcela/cobrança do cartão (ou null se não lhe diz respeito). */
@@ -7,7 +7,8 @@ function myPart(g: GroupData, viewerId: string, p: PurchaseIn, amount: number, m
   const card = g.cards.find((c) => c.id === p.cardId);
   if (!card) return null;
   if (p.shared && !p.offInvoice) return Math.round(amount * myFr);
-  if (card.ownerId !== viewerId) return null;
+  // compra de outra pessoa do grupo dividida comigo: a minha parte é minha (devolvo no acerto)
+  if (card.ownerId !== viewerId) return (p.splits ?? []).some((s) => s.userId === viewerId) ? memberPart(p, amount, viewerId) : null;
   // fora da fatura o valor já está em outra compra: aqui só entra (negativa) a parte da pessoa
   return ownCost(p, amount);
 }

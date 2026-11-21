@@ -1,5 +1,5 @@
 // Planejamento: quanto vai sobrar até um mês-alvo. Regras puras (sem banco), valores em centavos.
-import { balance, installmentFor, ownCost, shareFractions, type CardIn, type GroupData } from "./finance.ts";
+import { balance, installmentFor, memberPart, ownCost, shareFractions, type CardIn, type GroupData } from "./finance.ts";
 import { currentMonth, dateInMonth } from "./month.ts";
 
 /** Até quantos meses à frente um plano pode mirar. */
@@ -80,9 +80,10 @@ export function cardParts(g: GroupData, userId: string, m: number): { total: num
     let back = 0;
     if (p.shared) part = p.offInvoice ? 0 : Math.round(inst.amount * fr);
     else if (card.ownerId === userId) {
-      part = p.offInvoice ? 0 : inst.amount;
+      // a parte de quem é do grupo sai da conta de quem pagou e entra na dela; a de quem é de fora volta como "a receber"
+      part = (p.offInvoice ? 0 : inst.amount) - memberPart(p, inst.amount);
       back = part - ownCost(p, inst.amount);
-    }
+    } else part = memberPart(p, inst.amount, userId);
     total += part;
     others += back;
     if (!p.recurring && inst.index === 1) fresh += part - back;

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
-import { contactPart, invoiceMonthFor } from "@/lib/finance";
+import { contactPart, contactSplit, invoiceMonthFor } from "@/lib/finance";
 import { brl } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
 import { QUICK_EXAMPLES, isoDate, parseQuickEntry, type QuickEntry } from "@/lib/quick-entry";
@@ -140,7 +140,7 @@ export function QuickChat() {
         card: card.label,
         invoice: matched && entry.installments === 1 ? p.firstMonth : invoice,
         purchaseId: p.id,
-        share: contact ? { name: contact.name, percent, part: contactPart({ contactId: contact.id, contactPercent: percent }, entry.amount) } : null,
+        share: contact ? { name: contact.name, percent, part: contactPart({ ...contactSplit(contact.id, percent), amount: entry.amount }, entry.amount) } : null,
         outcome: p.outcome,
         title: matched ? p.description : entry.description,
         offInvoice: p.offInvoice,

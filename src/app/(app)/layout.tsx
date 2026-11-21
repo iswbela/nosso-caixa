@@ -32,7 +32,7 @@ async function AppShell({ ctx, children }: { ctx: AppContext; children: React.Re
       orderBy: { createdAt: "asc" },
     }),
     prisma.card.findMany({ where: { groupId: ctx.groupId, archived: false }, orderBy: { createdAt: "asc" } }),
-    prisma.contact.findMany({ where: { groupId: ctx.groupId }, orderBy: { name: "asc" }, select: { id: true, name: true, defaultPercent: true } }),
+    prisma.contact.findMany({ where: { groupId: ctx.groupId }, orderBy: { name: "asc" }, select: { id: true, name: true, defaultPercent: true, photo: true } }),
     firstMonth(ctx.groupId, ctx.user.id),
   ]);
   const people = members.map((m) => ({ userId: m.userId, name: m.user.name, color: m.color, role: m.role }));
