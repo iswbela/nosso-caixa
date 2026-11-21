@@ -217,6 +217,7 @@ model Contact {
   createdById    String
   name           String
   defaultPercent Int            @default(50) // parte dela nos gastos: 50 (meio a meio) ou 100 (tudo dela)
+  photo          String? // foto pequena (JPEG em data URL), mostrada no lugar da inicial
   createdAt      DateTime       @default(now())
   group          Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
   purchases      CardPurchase[]

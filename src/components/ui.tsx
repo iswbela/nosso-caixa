@@ -23,7 +23,9 @@ export function initial(name: string) {
   return (parts[0]?.[0] ?? "?").toUpperCase();
 }
 
-export function Avatar({ name, color, size }: { name: string; color: string; size?: "lg" }) {
+export function Avatar({ name, color, size, photo }: { name: string; color: string; size?: "lg"; photo?: string | null }) {
+  // com foto, ela ocupa o lugar da inicial
+  if (photo) return <span className={`avatar photo ${size ?? ""}`} style={{ backgroundImage: `url("${photo}")` }} title={name} role="img" aria-label={name} />;
   return (
     <span className={`avatar ${size ?? ""}`} style={{ background: color }} title={name}>
       {initial(name)}
