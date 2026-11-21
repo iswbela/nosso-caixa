@@ -13,13 +13,11 @@ export const PATCH = handler(async (req: Request, { params }: P) => {
   return json(await prisma.contact.update({ where: { id: c.id }, data }));
 });
 
-// Excluir a pessoa não apaga as compras: elas só deixam de ser divididas com ela.
+// Excluir a pessoa não apaga as compras: elas só deixam de ser divididas com ela
+// (as partes dela somem junto e a compra fica com quem sobrou na divisão).
 export const DELETE = handler(async (_req: Request, { params }: P) => {
   const ctx = await apiContext();
   const c = await assertContact(ctx.groupId, (await params).id);
-  await prisma.$transaction([
-    prisma.cardPurchase.updateMany({ where: { contactId: c.id }, data: { contactPercent: 0 } }),
-    prisma.contact.delete({ where: { id: c.id } }),
-  ]);
+  await prisma.contact.delete({ where: { id: c.id } });
   return json({ ok: true });
 });

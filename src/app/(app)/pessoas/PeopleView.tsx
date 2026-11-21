@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/components/AppProvider";
 import type { PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
-import { PurchaseShare, firstName } from "@/components/Share";
+import { firstName } from "@/components/Share";
+import { SplitButton } from "@/components/split/SplitSheet";
 import { Avatar, SearchBox, initial as initialOf } from "@/components/ui";
 import { api } from "@/lib/client";
 import { matchesQuery } from "@/lib/search";
@@ -13,6 +14,7 @@ import { brl } from "@/lib/money";
 import { MONTHS_SHORT, monthKey, monthLabel } from "@/lib/month";
 import { exportInvoicePdf, slug } from "@/lib/pdf-export";
 import { squarePhoto } from "@/lib/photo";
+import { CONTACT_COLORS } from "@/lib/people";
 
 interface ContactItem {
   id: string;
@@ -24,7 +26,7 @@ interface ContactItem {
   items: { purchase: PurchaseData; day: string; amount: number; part: number; index: number; total: number }[];
 }
 
-const COLORS = ["#8b5cf6", "#0891b2", "#db2777", "#65a30d", "#f59e0b", "#2563eb"];
+const COLORS = CONTACT_COLORS;
 
 type Item = ContactItem["items"][number];
 
@@ -211,7 +213,9 @@ function MobilePeople({
     const meta = p.recurring ? "Assinatura" : installments ? `${i.index} de ${i.total}` : "À vista";
     // à direita só o que acrescenta: a compra inteira no parcelado, o valor cheio quando a pessoa paga só uma parte
     const right = installments ? `total ${brl(p.amount)}` : i.part !== i.amount ? `de ${brl(i.amount)}` : "";
-    const full = p.contactPercent === 100;
+    // tudo dela, meio a meio (só ela e quem pagou) ou dividida entre mais gente
+    const full = i.part > 0 && i.part >= i.amount;
+    const chip = full ? `100% ${name}` : p.splits.length === 1 && p.splitMode === "EQUAL" ? "Meio a meio" : `Entre ${p.splits.length + 1} pessoas`;
     return (
       <div className="fi-item" key={p.id}>
         <button className="fi-main" onClick={() => openForm({ type: "purchase", initial: p })} aria-label={`Editar ${p.description}, ${brl(i.part)}`}>
@@ -224,7 +228,7 @@ function MobilePeople({
             {cards.find((k) => k.id === p.cardId)?.label ?? "Cartão arquivado"} · {meta}
             {p.offInvoice ? ` · ${shortDay(i.day)}` : ""}
           </span>
-          <span className={`pp-chip${full ? " on" : ""}`}>{full ? `100% ${name}` : "Meio a meio"}</span>
+          <span className={`pp-chip${full ? " on" : ""}`}>{chip}</span>
           {right && <span className="fi-right">{right}</span>}
         </div>
       </div>
@@ -460,7 +464,7 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
                               <td className="muted">{cards.find((k) => k.id === i.purchase.cardId)?.label ?? "Cartão arquivado"}</td>
                               <td className="muted">{i.purchase.recurring ? "Assinatura" : i.total > 1 ? `${i.index}/${i.total}` : "À vista"}</td>
                               <td>
-                                <PurchaseShare purchase={i.purchase} />
+                                <SplitButton purchase={i.purchase} />
                               </td>
                               <td className="num muted">{brl(i.amount)}</td>
                               <td className="num money">{brl(i.part)}</td>

@@ -8,12 +8,14 @@ import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
 import { InvoiceTimeline } from "@/components/InvoiceTimeline";
-import { Amount, Avatar, Modal, SearchBox } from "@/components/ui";
-import { NO_SHARE, PurchaseShare, firstName, sharePatch, type ShareValue } from "@/components/Share";
+import { Amount, Avatar, SearchBox } from "@/components/ui";
+import { firstName } from "@/components/Share";
+import { splitLabel, splitValueOf } from "@/components/split/SplitEditor";
+import { SplitButton, SplitSheet } from "@/components/split/SplitSheet";
 import { brl, money, pct } from "@/lib/money";
 import { MONTHS_SHORT, dateInMonth, monthKey, monthLabel, monthNum, monthShortLabel } from "@/lib/month";
 import { exportInvoicePdf, slug } from "@/lib/pdf-export";
-import { contactPart, ownCost, type cardSummary } from "@/lib/finance";
+import { contactPart, involvesContact, memberPart, ownCost, splitParts, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
 
 /** `day`: data da compra (AAAA-MM-DD), usada para agrupar a lista por dia; `time`: "14:32", ou null quando só se sabe o dia */
@@ -72,10 +74,10 @@ export function CardsView({
   const contact = contacts.find((c) => c.id === who);
   const contactName = contact?.name.split(" ")[0];
   const all = cur ? [...cur.items, ...cur.offItems] : [];
-  const items = all.filter((i) => (!contact || i.purchase.contactId === contact.id) && matchesQuery(i.purchase.description, query));
+  const items = all.filter((i) => (!contact || involvesContact(i.purchase, contact.id)) && matchesQuery(i.purchase.description, query));
   const filtering = !!contact || query.trim() !== "";
   const itemsTotal = items.reduce((s, i) => s + (i.purchase.offInvoice ? 0 : i.amount), 0);
-  const contactTotal = contact ? items.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0) : 0;
+  const contactTotal = contact ? items.reduce((s, i) => s + contactPart(i.purchase, i.amount, contact.id), 0) : 0;
   const ownTotal = items.reduce((s, i) => s + ownCost(i.purchase, i.amount), 0);
   const offTotal = (cur?.offItems ?? []).reduce((s, i) => s + i.amount, 0);
   const provisionalCount = (cur?.items ?? []).filter((i) => i.purchase.provisional).length;
@@ -99,7 +101,7 @@ export function CardsView({
           day: i.day,
           installment: installmentLabel(i),
           amount: i.amount,
-          part: contact ? contactPart(i.purchase, i.amount) : undefined,
+          part: contact ? contactPart(i.purchase, i.amount, contact.id) : undefined,
           offInvoice: i.purchase.offInvoice,
         })),
         totals: contact
@@ -304,10 +306,10 @@ export function CardsView({
                           {installmentLabel(i)}
                         </td>
                         <td>
-                          <PurchaseShare purchase={i.purchase} />
+                          <SplitButton purchase={i.purchase} />
                         </td>
                         <td className={`num ${contact || i.purchase.offInvoice ? "muted" : "money"}`}>{brl(i.amount)}</td>
-                        {contact && <td className="num money">{brl(contactPart(i.purchase, i.amount))}</td>}
+                        {contact && <td className="num money">{brl(contactPart(i.purchase, i.amount, contact.id))}</td>}
                         <td>
                           <div className="row-actions">
                             <button className="icon-btn" aria-label="Editar compra" onClick={() => openForm({ type: "purchase", initial: i.purchase })}>
@@ -398,14 +400,6 @@ function shortDay(day: string) {
   const [, mo, d] = day.split("-").map(Number);
   return `${d} ${MONTHS_SHORT[mo - 1].toLowerCase()}`;
 }
-/** "Maria · 50/50" | "Maria · 100%" | "Grupo" | "Só minha" */
-function shareChip(p: ShareValue, contacts: { id: string; name: string }[]) {
-  if (p.contactId) {
-    const c = contacts.find((x) => x.id === p.contactId);
-    return `${c ? firstName(c.name) : "Pessoa removida"} · ${p.contactPercent === 100 ? "100%" : "50/50"}`;
-  }
-  return p.shared ? "Grupo" : "Só minha";
-}
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Celular: os cartões do mês num bloco só (escolha, resumo e ações), as próximas faturas numa faixa e as compras em lista. */
@@ -447,7 +441,7 @@ function MobileCards({
   exporting: boolean;
   onExport: () => void;
 }) {
-  const { openForm, person, viewerId, mutate, contacts } = useApp();
+  const { openForm, person, viewerId, mutate, contacts, people } = useApp();
   const [dividing, setDividing] = useState<Item | null>(null);
   const owner = person(cur.raw.ownerId);
   const mName = monthLabel(month).split(" ")[0].toLowerCase();
@@ -460,17 +454,18 @@ function MobileCards({
   const used = limit > 0 ? Math.max(0, Math.min(100, ((limit - cur.freeLimit) / limit) * 100)) : 0;
 
   /** valor da linha: com o filtro de pessoa, a parte dela; sem filtro, o valor no mês */
-  const shown = (i: Item) => (contact ? contactPart(i.purchase, i.amount) : i.amount);
+  const shown = (i: Item) => (contact ? contactPart(i.purchase, i.amount, contact.id) : i.amount);
   const inInvoice = items.filter((i) => !i.purchase.offInvoice);
   const off = items.filter((i) => i.purchase.offInvoice);
 
   const row = (i: Item) => {
     const p = i.purchase;
-    const part = contactPart(p, i.amount);
+    const part = contact ? contactPart(p, i.amount, contact.id) : 0;
+    const mine = ownCost(p, i.amount);
     // à direita só o que acrescenta: nada de "sua parte R$ 0,00" nem de repetir o valor inteiro
-    const right = p.offInvoice ? "" : contact ? (part !== i.amount ? `de ${brl(i.amount)}` : "") : part > 0 && part < i.amount ? `sua parte ${brl(i.amount - part)}` : "";
+    const right = p.offInvoice ? "" : contact ? (part !== i.amount ? `de ${brl(i.amount)}` : "") : !p.shared && mine > 0 && mine < i.amount ? `sua parte ${brl(mine)}` : "";
     const meta = p.recurring ? "Assinatura" : i.total > 1 ? `Parcela ${i.index} de ${i.total}` : "À vista";
-    const chip = shareChip(p, contacts);
+    const chip = splitLabel(splitValueOf(p), people, contacts);
     return (
       <div className="fi-item" key={p.id}>
         <button className="fi-main" onClick={() => openForm({ type: "purchase", initial: p })} aria-label={`Editar ${p.description}, ${brl(i.amount)}`}>
@@ -486,7 +481,7 @@ function MobileCards({
               Provisória
             </span>
           )}
-          <button className={`fi-chip${p.contactId || p.shared ? " on" : ""}`} onClick={() => setDividing(i)} aria-label={`Divisão de ${p.description}: ${chip}. Alterar`}>
+          <button className={`fi-chip${p.shared || p.splits.length ? " on" : ""}`} onClick={() => setDividing(i)} aria-label={`Divisão de ${p.description}: ${chip}. Alterar`}>
             <span>
               {chip}
               <Icon name="down" />
@@ -679,69 +674,11 @@ function MobileCards({
         )}
       </section>
 
-      {dividing && <ShareSheet item={dividing} onClose={() => setDividing(null)} />}
+      {dividing && <SplitSheet purchase={dividing.purchase} onClose={() => setDividing(null)} />}
     </div>
   );
 }
 
-/** Gaveta "Dividir compra": as opções por extenso, com o valor de cada um. Salva ao escolher. */
-function ShareSheet({ item, onClose }: { item: Item; onClose: () => void }) {
-  const { contacts, people, mutate } = useApp();
-  const p = item.purchase;
-  const amount = item.amount;
-  const off = p.offInvoice;
-  const cur: ShareValue = { shared: p.shared, contactId: p.contactId, contactPercent: p.contactId ? (p.contactPercent === 100 ? 100 : 50) : 0 };
-  const same = (v: ShareValue) => v.shared === cur.shared && v.contactId === cur.contactId && v.contactPercent === cur.contactPercent;
-
-  const opts: { title: string; sub: string; value: ShareValue }[] = [{ title: "Só minha", sub: off ? "Sem divisão" : `Você paga ${brl(amount)}`, value: NO_SHARE }];
-  if (people.length > 1 || p.shared) opts.push({ title: "Dividir com o grupo", sub: "Entra na divisão da casa", value: { shared: true, contactId: null, contactPercent: 0 } });
-  for (const c of contacts) {
-    const name = firstName(c.name);
-    const half = contactPart({ contactId: c.id, contactPercent: 50 }, amount);
-    opts.push({
-      title: `Meio a meio com ${c.name}`,
-      sub: `${name} deve ${brl(half)}${off ? "" : ` · sua parte ${brl(amount - half)}`}`,
-      value: { shared: false, contactId: c.id, contactPercent: 50 },
-    });
-    opts.push({
-      title: `${c.name} paga tudo`,
-      sub: `${name} deve ${brl(amount)}${off ? "" : " · você não paga nada"}`,
-      value: { shared: false, contactId: c.id, contactPercent: 100 },
-    });
-  }
-
-  function pick(v: ShareValue) {
-    onClose();
-    if (!same(v)) void mutate("PATCH", `/api/purchases/${p.id}`, sharePatch(v), "Divisão atualizada");
-  }
-
-  return (
-    <Modal title="Dividir compra" onClose={onClose}>
-      <div className="modal-body">
-        <div className="label">
-          {p.description} · {brl(amount)}
-        </div>
-        <div className="share-opts" role="group" aria-label="Como dividir">
-          {opts.map((o) => {
-            const on = same(o.value);
-            return (
-              <button key={o.title} className={`share-opt${on ? " on" : ""}`} aria-pressed={on} onClick={() => pick(o.value)}>
-                <i>{on && <Icon name="check" />}</i>
-                <span>
-                  <b>{o.title}</b>
-                  <small>{o.sub}</small>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="label" style={{ textAlign: "center", paddingBottom: 12 }}>
-          A divisão é salva assim que você escolhe.
-        </div>
-      </div>
-    </Modal>
-  );
-}
 const statusTone = (status: string) => (status === "Paga" ? "green" : status === "Aberta" ? "blue" : "amber");
 
 type Part = { label: string; v: number; c: string; sub?: string; tone?: string };
@@ -754,9 +691,10 @@ type Part = { label: string; v: number; c: string; sub?: string; tone?: string }
 function invoiceParts(cur: Card, contacts: { id: string; name: string }[]): Part[] {
   const owed = [...cur.items, ...cur.offItems];
   const receber = owed.reduce((s, i) => s + contactPart(i.purchase, i.amount), 0);
-  const casa = cur.items.filter((i) => i.purchase.shared && !i.purchase.contactId).reduce((s, i) => s + i.amount, 0);
+  // da casa: o que é dividido pela regra e a parte de quem é do grupo nas compras divididas com ela
+  const casa = cur.items.filter((i) => i.purchase.shared).reduce((s, i) => s + i.amount, 0) + owed.reduce((s, i) => s + memberPart(i.purchase, i.amount), 0);
   const sua = cur.items.reduce((s, i) => s + i.amount, 0) - receber - casa;
-  const debtors = [...new Set(owed.filter((i) => contactPart(i.purchase, i.amount) > 0).map((i) => i.purchase.contactId))];
+  const debtors = [...new Set(owed.flatMap((i) => [...splitParts(i.purchase, i.amount).contacts].filter(([, v]) => v > 0).map(([id]) => id)))];
   const debtor = debtors.length === 1 ? contacts.find((c) => c.id === debtors[0]) : undefined;
   return [
     { label: "Sua parte", v: sua, c: "var(--blue)" },

@@ -220,7 +220,7 @@ model Contact {
   photo          String? // foto pequena (JPEG em data URL), mostrada no lugar da inicial
   createdAt      DateTime       @default(now())
   group          Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  purchases      CardPurchase[]
+  splits         PurchaseSplit[]
 
   @@index([groupId])
 }
@@ -257,9 +257,9 @@ model CardPurchase {
   firstMonth     Int // mês da fatura da 1ª parcela
   recurring      Boolean          @default(false) // assinatura: cobra todo mês a partir de firstMonth
   endMonth       Int? // fim da recorrência (opcional)
-  shared         Boolean          @default(false) // dividida entre os membros do grupo
-  contactId      String? // dividida com uma pessoa de fora do grupo
-  contactPercent Int              @default(0) // parte da pessoa: 50 ou 100 (só vale com contactId)
+  shared         Boolean          @default(false) // dividida entre os membros do grupo pela regra da casa
+  splitMode      String           @default("EQUAL") // como dividir com as pessoas de `splits`: EQUAL | SHARES | VALUES
+  ownerWeight    Int              @default(1) // cotas de quem pagou no cartão (só vale em SHARES)
   offInvoice     Boolean          @default(false) // só controle: não soma na fatura (o valor já está em outra compra dela)
   importId       String? // fatura importada que criou esta compra
   externalId     String? // id da transação na Pluggy (evita trazer a mesma compra duas vezes)
@@ -268,13 +268,29 @@ model CardPurchase {
   createdAt      DateTime         @default(now())
   group          Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
   card           Card             @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  contact        Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
   import         StatementImport? @relation(fields: [importId], references: [id], onDelete: Cascade)
+  splits         PurchaseSplit[]
 
   @@unique([cardId, externalId])
   @@index([groupId, cardId])
   @@index([importId])
+}
+
+// Pessoa com quem uma compra é dividida: alguém do grupo (userId) ou de fora (contactId).
+// Quem pagou no cartão não tem linha aqui: fica com o resto.
+model PurchaseSplit {
+  id         String       @id @default(cuid())
+  purchaseId String
+  contactId  String?
+  userId     String?
+  weight     Int          @default(1) // cotas (modo SHARES)
+  amount     Int          @default(0) // valor fixo da compra inteira, em centavos (modo VALUES)
+  purchase   CardPurchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  contact    Contact?     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId])
   @@index([contactId])
+  @@index([userId])
 }
 
 model Bill {

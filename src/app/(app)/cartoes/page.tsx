@@ -14,7 +14,14 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
   const { data } = await loadGroup(ctx.groupId, m);
   const today = new Date();
   const row = (i: ReturnType<typeof invoiceItems>[number]) => ({
-    purchase: { ...i.purchase, contactId: i.purchase.contactId ?? null, contactPercent: i.purchase.contactPercent ?? 0, offInvoice: i.purchase.offInvoice ?? false, provisional: i.purchase.provisional ?? false },
+    purchase: {
+      ...i.purchase,
+      splitMode: i.purchase.splitMode ?? "EQUAL",
+      ownerWeight: i.purchase.ownerWeight ?? 1,
+      splits: i.purchase.splits ?? [],
+      offInvoice: i.purchase.offInvoice ?? false,
+      provisional: i.purchase.provisional ?? false,
+    },
     day: dayKey.format(i.purchase.purchasedAt ?? today),
     time: purchaseTime(i.purchase.purchasedAt),
     amount: i.amount,

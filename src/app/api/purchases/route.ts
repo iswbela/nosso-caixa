@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { ACTIVE_PURCHASE } from "@/lib/data";
 import { apiContext, body, handler, json } from "@/lib/api";
 import { purchaseSchema } from "@/lib/schemas";
-import { assertCard, shareFields } from "@/lib/guards";
+import { assertCard, purchaseColumns, shareData, shareFields } from "@/lib/guards";
 import { brDay } from "@/lib/purchase-time";
 
 const createSchema = purchaseSchema.extend({
@@ -25,7 +25,7 @@ async function findSamePurchase(groupId: string, d: { cardId: string; amount: nu
       recurring: false,
       offInvoice: false,
       shared: false,
-      contactId: null,
+      splits: { none: {} },
       amount: d.amount,
       installments: d.installments,
       // parcelada: a 1ª parcela pode ter caído em faturas anteriores
@@ -51,28 +51,25 @@ async function statementCovers(groupId: string, cardId: string, invoiceMonth: nu
 export const POST = handler(async (req: Request) => {
   const ctx = await apiContext();
   const { reconcile, ...data } = await body(req, createSchema);
-  await assertCard(ctx.groupId, data.cardId);
-  const share = await shareFields(ctx.groupId, { ...data, contactId: data.contactId ?? null });
+  const card = await assertCard(ctx.groupId, data.cardId);
+  const share = await shareFields(ctx.groupId, card.ownerId, data.amount, { ...data, contactId: data.contactId ?? null });
   // compra de hoje (formulário, chat sem data ou "hoje"): guarda a hora em que foi lançada
   const now = new Date();
   const date = data.purchasedAt && brDay(data.purchasedAt) !== brDay(now) ? data.purchasedAt : now;
-  const tagging = Boolean(reconcile && share.contactId && !data.recurring);
+  const tagging = Boolean(reconcile && share.rows?.some((r) => r.contactId) && !data.recurring);
 
   if (tagging) {
     const same = await findSamePurchase(ctx.groupId, data, date);
     if (same) {
-      const updated = await prisma.cardPurchase.update({
-        where: { id: same.id },
-        data: { shared: false, contactId: share.contactId, contactPercent: share.contactPercent },
-      });
+      const updated = await prisma.cardPurchase.update({ where: { id: same.id }, data: shareData(share, true) });
       return json({ ...updated, outcome: "matched" });
     }
   }
 
   const p = await prisma.cardPurchase.create({
     data: {
-      ...data,
-      ...share,
+      ...purchaseColumns(data),
+      ...shareData(share, false),
       purchasedAt: date,
       offInvoice: data.offInvoice ?? (tagging && (await statementCovers(ctx.groupId, data.cardId, data.firstMonth, date))),
       installments: data.recurring ? 1 : data.installments,

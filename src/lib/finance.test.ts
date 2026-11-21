@@ -1,7 +1,7 @@
 import { cardSummary, invoiceTotal, offInvoiceItems, ownCost } from "./finance.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allocate, autoTrackingStart, isTracked, trackingStartOf, installmentFor, dashboard, balance, contactPart, receivables, incomeOf, shareFractions, type GroupData, type IncomeIn, type PurchaseIn } from "./finance.ts";
+import { allocate, contactSplit, division, involvesContact, memberPart, splitParts, autoTrackingStart, isTracked, trackingStartOf, installmentFor, dashboard, balance, contactPart, receivables, incomeOf, shareFractions, type GroupData, type IncomeIn, type PurchaseIn } from "./finance.ts";
 
 const M = 2026 * 12 + 11; // dez/2026
 
@@ -52,13 +52,13 @@ test("lançamento fora da fatura: não muda a fatura nem o limite, mas conta no 
   const base = { cardId: "c1", installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false };
   const statement: PurchaseIn[] = [
     { ...base, id: "s1", description: "Mercado", amount: 30000 },
-    { ...base, id: "s2", description: "Lanche", amount: 4700, contactId: "x", contactPercent: 100 },
+    { ...base, id: "s2", description: "Lanche", amount: 4700, ...contactSplit("x", 100) },
     { ...base, id: "s3", description: "Tênis", amount: 60000, installments: 3 },
   ];
   // parte da pessoa dentro do "Mercado" e de uma parcela do "Tênis": só controle
   const control: PurchaseIn[] = [
-    { ...base, id: "k1", description: "Itens dela no mercado", amount: 6000, contactId: "x", contactPercent: 100, offInvoice: true },
-    { ...base, id: "k2", description: "Meia do tênis", amount: 30000, installments: 3, contactId: "x", contactPercent: 100, offInvoice: true },
+    { ...base, id: "k1", description: "Itens dela no mercado", amount: 6000, ...contactSplit("x", 100), offInvoice: true },
+    { ...base, id: "k2", description: "Meia do tênis", amount: 30000, installments: 3, ...contactSplit("x", 100), offInvoice: true },
   ];
   const card = { id: "c1", ownerId: "u1", bank: "Banco", name: "", color: "#000", closingDay: 27, dueDay: 4, limit: 1000000, housing: false, archived: false };
   const g = (purchases: PurchaseIn[]): GroupData => ({
@@ -98,9 +98,9 @@ test("lançamento fora da fatura: não muda a fatura nem o limite, mas conta no 
 test("gasto dividido com pessoa de fora: parte dela e saldo de quem comprou", () => {
   const base = { cardId: "c1", installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false };
   const purchases: PurchaseIn[] = [
-    { ...base, id: "p1", description: "Lanche", amount: 4700, contactId: "x", contactPercent: 50 },
-    { ...base, id: "p2", description: "Farmácia", amount: 6000, contactId: "x", contactPercent: 100 },
-    { ...base, id: "p3", description: "Tênis", amount: 60000, installments: 3, contactId: "y", contactPercent: 50 },
+    { ...base, id: "p1", description: "Lanche", amount: 4700, ...contactSplit("x", 50) },
+    { ...base, id: "p2", description: "Farmácia", amount: 6000, ...contactSplit("x", 100) },
+    { ...base, id: "p3", description: "Tênis", amount: 60000, installments: 3, ...contactSplit("y", 50) },
     { ...base, id: "p4", description: "Só meu", amount: 1000 },
   ];
   assert.equal(contactPart(purchases[0], 4700), 2350);
@@ -231,4 +231,90 @@ test("entradas fora da divisão contam na renda mas não no peso de cada um", ()
   };
   assert.equal(incomeOf("u2", g.incomes, M), 3500000);
   assert.equal(shareFractions(g, M).get("u1"), 0.5);
+});
+
+// ---------------------------------------------------------------- compra dividida entre várias pessoas
+
+const buy = (over: Partial<PurchaseIn>): PurchaseIn => ({
+  id: "p",
+  cardId: "c1",
+  description: "Compra",
+  amount: 18640,
+  installments: 1,
+  firstMonth: M,
+  recurring: false,
+  endMonth: null,
+  shared: false,
+  ...over,
+});
+const c = (contactId: string, weight = 1, amount = 0) => ({ contactId, userId: null, weight, amount });
+const u = (userId: string, weight = 1, amount = 0) => ({ contactId: null, userId, weight, amount });
+
+test("partes iguais entre três: nenhum centavo se perde e quem pagou fica com o resto", () => {
+  const p = buy({ splits: [c("x"), c("y")] });
+  const parts = splitParts(p, 18640);
+  assert.equal(parts.contacts.get("x"), 6214);
+  assert.equal(parts.contacts.get("y"), 6213);
+  assert.equal(parts.owner, 6213);
+  assert.equal(contactPart(p, 18640), 6214 + 6213);
+  assert.equal(contactPart(p, 18640, "y"), 6213);
+  assert.equal(ownCost(p, 18640), 6213);
+  assert.equal(involvesContact(p, "y"), true);
+  assert.equal(involvesContact(p, "z"), false);
+});
+
+test("meio a meio de valor ímpar deixa o centavo a mais para a outra pessoa, como antes", () => {
+  assert.equal(contactPart(buy({ amount: 101, ...contactSplit("x", 50) }), 101), 51);
+  assert.equal(contactPart(buy({ amount: 101, ...contactSplit("x", 100) }), 101), 101);
+});
+
+test("cotas e valores fixos", () => {
+  const shares = buy({ amount: 9000, splitMode: "SHARES", ownerWeight: 1, splits: [c("x", 2)] });
+  assert.equal(contactPart(shares, 9000), 6000);
+  assert.equal(ownCost(shares, 9000), 3000);
+  // ninguém com cotas: a compra volta toda para quem pagou
+  assert.equal(ownCost(buy({ amount: 9000, splitMode: "SHARES", ownerWeight: 0, splits: [c("x", 0)] }), 9000), 9000);
+
+  const values = buy({ amount: 10000, splitMode: "VALUES", splits: [c("x", 1, 2500), c("y", 1, 1000)] });
+  assert.equal(contactPart(values, 10000, "x"), 2500);
+  assert.equal(contactPart(values, 10000, "y"), 1000);
+  assert.equal(ownCost(values, 10000), 6500);
+  // parcelada: cada parcela é dividida na mesma proporção dos valores da compra inteira
+  const inst = buy({ amount: 30000, installments: 3, splitMode: "VALUES", splits: [c("x", 1, 15000)] });
+  assert.equal(contactPart(inst, 10000), 5000);
+  assert.deepEqual(receivables([inst], M + 1)[0].total, 5000);
+});
+
+test("compra dividida com alguém do grupo entra no acerto da casa, junto com a regra", () => {
+  const g: GroupData = {
+    splitMode: "EQUAL",
+    housingTarget: 30,
+    members: [
+      { userId: "u1", name: "A", color: "#00f", sharePercent: 0, dailyBudget: 0 },
+      { userId: "u2", name: "B", color: "#f00", sharePercent: 0, dailyBudget: 0 },
+    ],
+    incomes: [
+      { id: "i1", userId: "u1", description: "Salário", amount: 500000, startMonth: M, endMonth: null },
+      { id: "i2", userId: "u2", description: "Salário", amount: 500000, startMonth: M, endMonth: null },
+    ],
+    cards: [{ id: "c1", ownerId: "u1", bank: "Banco", name: "Cartão", color: "#000", closingDay: 27, dueDay: 4, limit: 1000000, housing: false, archived: false }],
+    purchases: [buy({ amount: 30000, splits: [u("u2")] })],
+    bills: [{ id: "b1", payerId: "u2", title: "Luz", amount: 20000, dueDay: 5, category: "CASA", shared: true, housing: false, estimated: false, icon: "bolt", note: null, startMonth: M, endMonth: null }],
+    payments: [],
+    settlements: [],
+  };
+  assert.equal(memberPart(g.purchases[0], 30000, "u2"), 15000);
+  const div = division(g, M);
+  const card = div.items.find((i) => i.key === "card:c1");
+  assert.equal(card?.amount, 15000);
+  assert.equal(card?.rule, 0);
+  assert.deepEqual(card?.direct, { u2: 15000 });
+  assert.equal(div.total, 35000);
+  assert.equal(div.fair.get("u1"), 10000);
+  assert.equal(div.fair.get("u2"), 25000);
+  // B pagou a luz (20.000) e deve metade dela (10.000) e a parte da compra (15.000): devolve 5.000
+  assert.deepEqual(div.transfers, [{ fromId: "u2", toId: "u1", amount: 5000, done: false }]);
+  // no saldo de cada um: A fica só com a parte dele da compra; B leva a dele na casa
+  assert.equal(balance(g, "u1", M).pessoais, 15000);
+  assert.equal(balance(g, "u2", M).casa, 25000);
 });

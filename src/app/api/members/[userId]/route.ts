@@ -29,6 +29,10 @@ export const DELETE = handler(async (_req: Request, { params }: P) => {
   if (ctx.membership.role !== "OWNER") throw new HttpError(403, "Apenas o dono remove pessoas");
   if (userId === ctx.user.id) throw new HttpError(400, "Para sair, use a opção Sair do grupo");
   const m = await assertMember(ctx.groupId, userId);
-  await prisma.membership.delete({ where: { id: m.id } });
+  await prisma.$transaction([
+    // compras divididas com a pessoa voltam para quem pagou
+    prisma.purchaseSplit.deleteMany({ where: { userId, purchase: { groupId: ctx.groupId } } }),
+    prisma.membership.delete({ where: { id: m.id } }),
+  ]);
   return json({ ok: true });
 });

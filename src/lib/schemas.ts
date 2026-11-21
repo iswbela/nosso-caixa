@@ -97,6 +97,16 @@ export const cardSchema = z.object({
   archived: z.boolean().default(false),
 });
 
+/** Uma pessoa com quem a compra é dividida: do grupo (userId) ou de fora (contactId). */
+export const splitRowSchema = z
+  .object({
+    contactId: z.string().min(1).nullable().default(null),
+    userId: z.string().min(1).nullable().default(null),
+    weight: z.number().int().min(0).max(99).default(1),
+    amount: cents.default(0),
+  })
+  .refine((s) => Boolean(s.contactId) !== Boolean(s.userId), "Cada parte da divisão precisa de uma pessoa");
+
 export const purchaseSchema = z.object({
   cardId: z.string().min(1, "Escolha o cartão"),
   description: text(),
@@ -106,8 +116,13 @@ export const purchaseSchema = z.object({
   recurring: z.boolean().default(false),
   endMonth: month.nullable().optional(),
   shared: z.boolean().default(false),
+  /** atalho do chat e da importação: dividir com uma pessoa de fora, meio a meio ou tudo dela */
   contactId: z.string().min(1).nullable().optional(),
   contactPercent: splitPercent.optional(),
+  /** divisão com várias pessoas: quando vem, substitui as pessoas que já estavam na compra */
+  splitMode: z.enum(["EQUAL", "SHARES", "VALUES"]).optional(),
+  ownerWeight: z.number().int().min(0).max(99).optional(),
+  splits: z.array(splitRowSchema).max(30, "Pessoas demais na divisão").optional(),
   /** só controle: não soma na fatura (o valor já está em outra compra dela) */
   offInvoice: z.boolean().optional(),
   purchasedAt: isoDay.transform(dayToDate).optional(),

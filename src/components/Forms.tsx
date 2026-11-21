@@ -12,7 +12,8 @@ import { Field, Modal, MoneyInput, Switch } from "./ui";
 import { thirteenthIn } from "@/lib/finance";
 import { brl } from "@/lib/money";
 import { TERMINATION_KINDS, estimateTermination, type TerminationKindT } from "@/lib/termination";
-import { ShareSelect } from "./Share";
+import { SplitEditor, splitPayload, splitValueOf, type SplitValue } from "./split/SplitEditor";
+import type { PurchaseSplitIn } from "@/lib/finance";
 
 export interface BillData {
   id: string;
@@ -38,9 +39,14 @@ export interface PurchaseData {
   firstMonth: number;
   recurring: boolean;
   endMonth: number | null;
+  /** dividida pela regra da casa */
   shared: boolean;
-  contactId: string | null;
-  contactPercent: number;
+  /** EQUAL | SHARES | VALUES: como dividir com as pessoas de `splits` */
+  splitMode: string;
+  /** cotas de quem pagou no cartão (modo SHARES) */
+  ownerWeight: number;
+  /** pessoas com quem a compra é dividida (do grupo ou de fora) */
+  splits: PurchaseSplitIn[];
   /** só controle: não soma na fatura */
   offInvoice: boolean;
   /** veio do Open Finance e ainda não foi conferida com a fatura importada */
@@ -364,7 +370,7 @@ function BillForm({ initial, onClose }: { initial?: Partial<BillData>; onClose: 
 // ---------------------------------------------------------------- Compra no cartão
 
 function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; onClose: () => void }) {
-  const { cards, month, openForm } = useApp();
+  const { cards, month, openForm, viewerId } = useApp();
   const editing = Boolean(initial?.id);
   const [f, setF] = useState({
     cardId: initial?.cardId ?? cards[0]?.id ?? "",
@@ -373,11 +379,9 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
     installments: initial?.installments ?? 1,
     firstMonth: initial?.firstMonth ?? month,
     recurring: initial?.recurring ?? false,
-    shared: initial?.shared ?? false,
-    contactId: initial?.contactId ?? null,
-    contactPercent: initial?.contactPercent ?? 0,
     offInvoice: initial?.offInvoice ?? false,
   });
+  const [split, setSplit] = useState<SplitValue>(() => splitValueOf(initial ?? {}));
   const { busy, error, run } = useSubmit(onClose);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
   // faturas ao redor do mês atual, mais a da própria compra (pode ser antiga)
@@ -400,12 +404,14 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const data = { ...f, contactPercent: f.contactId ? f.contactPercent : undefined };
+    // quem paga o cartão escolhido não entra entre as pessoas da divisão
+    const data = { ...f, ...splitPayload({ ...split, splits: split.splits.filter((s) => s.userId !== ownerId) }) };
     if (editing) run("PATCH", `/api/purchases/${initial!.id}`, data, "Compra atualizada");
     else run("POST", "/api/purchases", data, "Compra adicionada");
   }
 
   const per = f.installments > 1 ? Math.floor(f.amount / f.installments) : f.amount;
+  const ownerId = cards.find((c) => c.id === f.cardId)?.ownerId ?? viewerId;
 
   return (
     <Modal
@@ -457,20 +463,8 @@ function PurchaseForm({ initial, onClose }: { initial?: Partial<PurchaseData>; o
           </select>
         </Field>
         <Switch checked={f.recurring} onChange={(v) => set("recurring", v)} label="Assinatura (cobra todo mês)" hint="Streaming, academia, apps…" />
-        <div className="field">
-          <span>Dividir a compra</span>
-          <ShareSelect
-            value={{ shared: f.shared, contactId: f.contactId, contactPercent: f.contactPercent }}
-            onChange={(v) => setF((s) => ({ ...s, ...v }))}
-          />
-          <small>
-            Meio a meio: cada um paga metade. 100%: a compra é toda da outra pessoa.{" "}
-            <Link href="/pessoas" onClick={onClose} style={{ color: "var(--blue)", fontWeight: 600 }}>
-              Cadastrar pessoas
-            </Link>
-          </small>
-        </div>
-        {(f.contactId || f.offInvoice) && (
+        <SplitEditor value={split} onChange={setSplit} amount={f.amount} ownerId={ownerId} onNavigate={onClose} />
+        {(split.splits.length > 0 || f.offInvoice) && (
           <Switch
             checked={f.offInvoice}
             onChange={(v) => set("offInvoice", v)}

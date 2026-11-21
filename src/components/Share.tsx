@@ -1,8 +1,11 @@
 "use client";
 
-import { useApp, type ContactLite } from "./AppProvider";
+import { useApp } from "./AppProvider";
 
-/** Como uma compra é dividida: só de quem comprou, com o grupo, ou com uma pessoa de fora (50% ou 100%). */
+/**
+ * Divisão simples de uma linha da fatura na importação: só de quem comprou, com o grupo ou com uma pessoa
+ * de fora (50% ou 100%). Para dividir uma compra com várias pessoas, veja split/SplitEditor.
+ */
 export interface ShareValue {
   shared: boolean;
   contactId: string | null;
@@ -11,20 +14,6 @@ export interface ShareValue {
 export const NO_SHARE: ShareValue = { shared: false, contactId: null, contactPercent: 0 };
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
-
-/** Corpo do PATCH da divisão: sem pessoa não vai percentual (a API só aceita 50 ou 100 e zera sozinha). */
-export function sharePatch(v: ShareValue) {
-  return v.contactId ? { shared: false, contactId: v.contactId, contactPercent: v.contactPercent === 100 ? 100 : 50 } : { shared: v.shared, contactId: null };
-}
-
-/** "Maria Clara · 50/50" | "Maria Clara · 100%" | "Grupo" | null */
-export function shareLabel(v: ShareValue, contacts: ContactLite[]): string | null {
-  if (v.contactId) {
-    const c = contacts.find((x) => x.id === v.contactId);
-    return `${c?.name ?? "Pessoa removida"} · ${v.contactPercent === 100 ? "100%" : "50/50"}`;
-  }
-  return v.shared ? "Grupo" : null;
-}
 
 export function ShareSelect({
   value,
@@ -73,17 +62,5 @@ export function ShareSelect({
         </select>
       )}
     </div>
-  );
-}
-
-/** Seletor de divisão que salva na hora, para usar nas listas de compras. */
-export function PurchaseShare({ purchase }: { purchase: { id: string } & ShareValue }) {
-  const { mutate } = useApp();
-  return (
-    <ShareSelect
-      compact
-      value={{ shared: purchase.shared, contactId: purchase.contactId, contactPercent: purchase.contactPercent }}
-      onChange={(v) => mutate("PATCH", `/api/purchases/${purchase.id}`, sharePatch(v), "Divisão atualizada")}
-    />
   );
 }

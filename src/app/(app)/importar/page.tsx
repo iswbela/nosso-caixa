@@ -1,5 +1,6 @@
 import { requireContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { SPLIT_SELECT } from "@/lib/data";
 import { pluggyEnabled } from "@/lib/pluggy";
 import { ImportsView } from "./ImportsView";
 
@@ -13,7 +14,7 @@ export default async function ImportPage() {
       where: { groupId: ctx.groupId },
       orderBy: { createdAt: "desc" },
       take: 60,
-      include: { purchases: { orderBy: [{ purchasedAt: "desc" }, { description: "asc" }] } },
+      include: { purchases: { orderBy: [{ purchasedAt: "desc" }, { description: "asc" }], include: { splits: { select: SPLIT_SELECT, orderBy: { id: "asc" } } } } },
     }),
     prisma.bankConnection.findMany({ where: { groupId: ctx.groupId }, orderBy: { createdAt: "asc" } }),
     prisma.card.findMany({
@@ -62,8 +63,9 @@ export default async function ImportPage() {
           recurring: p.recurring,
           endMonth: p.endMonth,
           shared: p.shared,
-          contactId: p.contactId,
-          contactPercent: p.contactPercent,
+          splitMode: p.splitMode,
+          ownerWeight: p.ownerWeight,
+          splits: p.splits,
           offInvoice: p.offInvoice,
           dateLabel: day.format(p.purchasedAt),
         })),

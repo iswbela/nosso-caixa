@@ -49,6 +49,19 @@ export interface CardIn {
   housing: boolean;
   archived: boolean;
 }
+/** EQUAL: partes iguais. SHARES: proporcional às cotas. VALUES: valores fixos, e quem pagou fica com o resto. */
+export type PurchaseSplitModeT = "EQUAL" | "SHARES" | "VALUES";
+export const PURCHASE_SPLIT_MODES: PurchaseSplitModeT[] = ["EQUAL", "SHARES", "VALUES"];
+
+/** Uma pessoa com quem a compra é dividida: do grupo (`userId`) ou de fora (`contactId`). */
+export interface PurchaseSplitIn {
+  contactId: string | null;
+  userId: string | null;
+  /** cotas (modo SHARES) */
+  weight: number;
+  /** valor fixo da compra inteira, em centavos (modo VALUES) */
+  amount: number;
+}
 export interface PurchaseIn {
   id: string;
   cardId: string;
@@ -58,11 +71,14 @@ export interface PurchaseIn {
   firstMonth: number;
   recurring: boolean;
   endMonth: number | null;
+  /** Dividida entre os membros do grupo pela regra da casa (aí `splits` fica vazio). */
   shared: boolean;
-  /** Pessoa de fora do grupo com quem a compra é dividida. */
-  contactId?: string | null;
-  /** Parte da pessoa, em % (50 ou 100). */
-  contactPercent?: number;
+  /** Como dividir com as pessoas de `splits` (ausente = partes iguais). */
+  splitMode?: PurchaseSplitModeT | string;
+  /** Cotas de quem pagou no cartão, no modo SHARES (ausente = 1). */
+  ownerWeight?: number;
+  /** Pessoas com quem a compra é dividida. Quem pagou no cartão não entra: fica com o resto. */
+  splits?: PurchaseSplitIn[];
   /** Quando a compra foi feita (a data que aparece na fatura). */
   purchasedAt?: Date;
   /**
@@ -153,19 +169,76 @@ export function installmentFor(
   return { amount: idx === 0 ? first : base, index: idx + 1, total: n };
 }
 
-/** Quanto de `amount` cabe à pessoa com quem a compra é dividida (0 se não for dividida). */
-export function contactPart(p: Pick<PurchaseIn, "contactId" | "contactPercent">, amount: number): number {
-  if (!p.contactId) return 0;
-  const pct = Math.max(0, Math.min(100, p.contactPercent ?? 0));
-  return Math.round((amount * pct) / 100);
+// ---------------------------------------------------------------- divisão de uma compra entre pessoas
+
+/** O que a divisão de uma compra precisa saber. */
+export type SplitSource = Pick<PurchaseIn, "shared" | "splitMode" | "ownerWeight" | "splits" | "amount">;
+
+/** Chave de quem divide a compra: "c:<id>" para pessoa de fora, "u:<id>" para alguém do grupo. */
+export const splitKey = (s: Pick<PurchaseSplitIn, "contactId" | "userId">) => (s.contactId ? `c:${s.contactId}` : `u:${s.userId}`);
+
+/** Campos de divisão equivalentes ao jeito antigo: com uma pessoa, meio a meio (50) ou tudo dela (100). */
+export function contactSplit(contactId: string, percent: number): Pick<PurchaseIn, "shared" | "splitMode" | "ownerWeight" | "splits"> {
+  const all = percent >= 100;
+  return { shared: false, splitMode: all ? "SHARES" : "EQUAL", ownerWeight: all ? 0 : 1, splits: [{ contactId, userId: null, weight: 1, amount: 0 }] };
 }
 
 /**
- * Quanto a parcela pesa para o dono do cartão: o valor menos a parte da pessoa.
- * Fora da fatura o valor já foi contado em outra compra, então só desconta a parte dela.
+ * Quanto de `amount` (uma parcela ou cobrança da compra `p`) cabe a cada um. Os centavos que sobram
+ * no arredondamento vão primeiro para quem divide e por último para quem pagou, então "meio a meio"
+ * de um valor ímpar deixa o centavo a mais para a outra pessoa. Nada se perde: a soma é sempre `amount`.
  */
-export function ownCost(p: Pick<PurchaseIn, "contactId" | "contactPercent" | "offInvoice">, amount: number): number {
-  return (p.offInvoice ? 0 : amount) - contactPart(p, amount);
+export function splitParts(p: SplitSource, amount: number): { owner: number; contacts: Map<string, number>; members: Map<string, number> } {
+  const contacts = new Map<string, number>();
+  const members = new Map<string, number>();
+  const splits = p.splits ?? [];
+  if (p.shared || splits.length === 0 || amount <= 0) return { owner: amount, contacts, members };
+  const mode = p.splitMode ?? "EQUAL";
+  const weights = new Map<string, number>();
+  let fixed = 0;
+  for (const s of splits) {
+    const w = mode === "SHARES" ? Math.max(0, s.weight) : mode === "VALUES" ? Math.max(0, s.amount) : 1;
+    fixed += mode === "VALUES" ? w : 0;
+    weights.set(splitKey(s), (weights.get(splitKey(s)) ?? 0) + w);
+  }
+  const ownerW = mode === "SHARES" ? Math.max(0, p.ownerWeight ?? 1) : mode === "VALUES" ? Math.max(0, p.amount - fixed) : 1;
+  weights.set("owner", ownerW); // por último: fica com os centavos que sobrarem por último
+  const sum = [...weights.values()].reduce((a, b) => a + b, 0);
+  if (sum <= 0) return { owner: amount, contacts, members };
+  const parts = allocate(amount, weights);
+  for (const [k, v] of parts) {
+    if (k.startsWith("c:")) contacts.set(k.slice(2), v);
+    else if (k.startsWith("u:")) members.set(k.slice(2), v);
+  }
+  return { owner: parts.get("owner") ?? 0, contacts, members };
+}
+
+const sumMap = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+
+/** Parte de uma pessoa de fora em `amount` (com `contactId`), ou de todas elas juntas (sem). */
+export function contactPart(p: SplitSource, amount: number, contactId?: string): number {
+  const { contacts } = splitParts(p, amount);
+  return contactId ? (contacts.get(contactId) ?? 0) : sumMap(contacts);
+}
+
+/** Parte de alguém do grupo em `amount` (com `userId`), ou de todos juntos (sem). Entra no acerto da casa. */
+export function memberPart(p: SplitSource, amount: number, userId?: string): number {
+  const { members } = splitParts(p, amount);
+  return userId ? (members.get(userId) ?? 0) : sumMap(members);
+}
+
+/** A compra é dividida com essa pessoa de fora? */
+export function involvesContact(p: Pick<PurchaseIn, "splits">, contactId: string): boolean {
+  return (p.splits ?? []).some((s) => s.contactId === contactId);
+}
+
+/**
+ * Quanto a parcela pesa para o dono do cartão: o valor menos a parte de quem divide com ele.
+ * Fora da fatura o valor já foi contado em outra compra, então só desconta a parte dos outros.
+ */
+export function ownCost(p: SplitSource & Pick<PurchaseIn, "offInvoice">, amount: number): number {
+  const { contacts, members } = splitParts(p, amount);
+  return (p.offInvoice ? 0 : amount) - sumMap(contacts) - sumMap(members);
 }
 
 export interface Receivable {
@@ -178,14 +251,19 @@ export interface Receivable {
 export function receivables(purchases: PurchaseIn[], m: number): Receivable[] {
   const by = new Map<string, Receivable>();
   for (const p of purchases) {
-    if (!p.contactId) continue;
+    if (p.shared || !(p.splits ?? []).some((s) => s.contactId)) continue;
     const inst = installmentFor(p, m);
     if (!inst) continue;
-    const part = contactPart(p, inst.amount);
-    const r = by.get(p.contactId) ?? { contactId: p.contactId, total: 0, items: [] };
-    r.total += part;
-    r.items.push({ purchase: p, amount: inst.amount, part, index: inst.index, total: inst.total });
-    by.set(p.contactId, r);
+    const { contacts } = splitParts(p, inst.amount);
+    for (const s of p.splits ?? []) {
+      if (!s.contactId) continue;
+      const part = contacts.get(s.contactId) ?? 0;
+      const r = by.get(s.contactId) ?? { contactId: s.contactId, total: 0, items: [] };
+      if (r.items.some((i) => i.purchase.id === p.id)) continue;
+      r.total += part;
+      r.items.push({ purchase: p, amount: inst.amount, part, index: inst.index, total: inst.total });
+      by.set(s.contactId, r);
+    }
   }
   return [...by.values()];
 }
@@ -310,21 +388,34 @@ function daysBetween(a: Date, b: Date): number {
 export interface SharedItem {
   key: string;
   title: string;
+  /** quanto entra na divisão: `rule` + a soma de `direct` */
   amount: number;
+  /** parte dividida pela regra da casa */
+  rule: number;
+  /** quanto cada pessoa do grupo deve de compras divididas com ela pela própria compra (fora da regra) */
+  direct: Record<string, number>;
   payerId: string;
   housing: boolean;
   estimated: boolean;
   icon: string;
 }
 
+/** Parte de `userId` num item da divisão: a fração dela na regra da casa mais o que ela deve direto. */
+export function itemShare(it: Pick<SharedItem, "rule" | "direct">, userId: string, fraction: number): number {
+  return Math.round(it.rule * fraction) + (it.direct[userId] ?? 0);
+}
+
 export function sharedItems(g: GroupData, m: number): SharedItem[] {
   const items: SharedItem[] = [];
+  const memberIds = new Set(g.members.map((mm) => mm.userId));
   for (const b of g.bills) {
     if (!b.shared || !isActive(m, b.startMonth, b.endMonth)) continue;
     items.push({
       key: `bill:${b.id}`,
       title: b.title,
       amount: b.amount,
+      rule: b.amount,
+      direct: {},
       payerId: b.payerId,
       housing: b.housing,
       estimated: b.estimated,
@@ -332,12 +423,24 @@ export function sharedItems(g: GroupData, m: number): SharedItem[] {
     });
   }
   for (const c of g.cards) {
-    const total = invoiceItems(c.id, g.purchases.filter((p) => p.shared), m).reduce((s, i) => s + i.amount, 0);
-    if (total <= 0) continue;
+    const rule = invoiceItems(c.id, g.purchases.filter((p) => p.shared), m).reduce((s, i) => s + i.amount, 0);
+    // compras divididas com alguém do grupo: a parte dela é devolvida a quem pagou no acerto (mesmo fora da fatura)
+    const direct: Record<string, number> = {};
+    const own = g.purchases.filter((p) => !p.shared && (p.splits ?? []).some((s) => s.userId));
+    for (const i of [...invoiceItems(c.id, own, m), ...offInvoiceItems(c.id, own, m)]) {
+      for (const [uid, v] of splitParts(i.purchase, i.amount).members) {
+        if (uid === c.ownerId || !memberIds.has(uid) || v === 0) continue;
+        direct[uid] = (direct[uid] ?? 0) + v;
+      }
+    }
+    const amount = rule + Object.values(direct).reduce((a, b) => a + b, 0);
+    if (amount <= 0) continue;
     items.push({
       key: `card:${c.id}`,
       title: c.name,
-      amount: total,
+      amount,
+      rule,
+      direct,
       payerId: c.ownerId,
       housing: c.housing,
       estimated: false,
@@ -383,7 +486,12 @@ export function division(g: GroupData, m: number) {
   const items = sharedItems(g, m);
   const total = items.reduce((s, i) => s + i.amount, 0);
   const fr = shareFractions(g, m);
-  const fair = allocate(total, fr);
+  // a regra da casa divide só o que é da casa; o que cada um deve direto entra por cima
+  const fair = allocate(
+    items.reduce((s, i) => s + i.rule, 0),
+    fr,
+  );
+  for (const it of items) for (const [uid, v] of Object.entries(it.direct)) fair.set(uid, (fair.get(uid) ?? 0) + v);
   const paid = new Map<string, number>();
   for (const it of items) paid.set(it.payerId, (paid.get(it.payerId) ?? 0) + it.amount);
   const perMember = g.members.map((mm) => ({
@@ -542,7 +650,7 @@ export function dashboard(g: GroupData, viewerId: string, m: number, today = new
   for (const it of div.items) {
     if (!it.housing) continue;
     groupHousing += it.amount;
-    moradiaItems.push({ title: it.title, icon: it.icon, amount: Math.round(it.amount * myFr), estimated: it.estimated });
+    moradiaItems.push({ title: it.title, icon: it.icon, amount: itemShare(it, viewerId, myFr), estimated: it.estimated });
   }
   for (const b of g.bills) {
     if (b.shared || !b.housing || !isActive(m, b.startMonth, b.endMonth)) continue;

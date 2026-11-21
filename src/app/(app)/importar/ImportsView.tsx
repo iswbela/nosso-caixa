@@ -6,7 +6,7 @@ import type { PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
 import { BankConnections, type ConnectionItem, type LinkedCard } from "@/components/BankConnections";
-import { PurchaseShare } from "@/components/Share";
+import { SplitButton } from "@/components/split/SplitSheet";
 import { contactPart, installmentFor } from "@/lib/finance";
 import { brl } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
@@ -141,7 +141,7 @@ export function ImportsView({
                                 <td className="muted">{p.dateLabel}</td>
                                 <td className="muted">{inst && inst.total > 1 ? `${inst.index}/${inst.total}` : "À vista"}</td>
                                 <td>
-                                  <PurchaseShare purchase={p} />
+                                  <SplitButton purchase={p} />
                                 </td>
                                 <td className="num money">
                                   {brl(amount)}

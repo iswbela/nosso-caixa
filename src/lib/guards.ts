@@ -28,22 +28,75 @@ export async function assertUniqueContactName(groupId: string, name: string, exc
   if (same) throw new HttpError(400, `Já existe uma pessoa chamada ${same.name}`);
 }
 
+export interface SplitRow {
+  contactId: string | null;
+  userId: string | null;
+  weight: number;
+  amount: number;
+}
+export interface ShareInput {
+  shared?: boolean;
+  contactId?: string | null;
+  contactPercent?: number;
+  splitMode?: "EQUAL" | "SHARES" | "VALUES";
+  ownerWeight?: number;
+  splits?: SplitRow[];
+}
+/** Divisão já conferida. `rows` presente = troca as pessoas da compra por estas. */
+export interface ShareFields {
+  shared?: boolean;
+  splitMode?: string;
+  ownerWeight?: number;
+  rows?: SplitRow[];
+}
+
 /**
- * Normaliza a divisão de uma compra: com uma pessoa de fora (contactId + 50/100%),
- * com o grupo (shared) ou só de quem comprou. As duas formas não se misturam.
+ * Normaliza a divisão de uma compra: pela regra da casa (`shared`), com pessoas escolhidas (`splits`,
+ * do grupo ou de fora) ou só de quem comprou. As duas primeiras formas não se misturam.
+ * `contactId` + `contactPercent` é o atalho do chat e da importação (uma pessoa, meio a meio ou tudo dela).
+ * `ownerId` é quem paga o cartão: não pode estar entre as pessoas. `amount` é o valor da compra (modo VALUES).
  */
-export async function shareFields(
-  groupId: string,
-  d: { shared?: boolean; contactId?: string | null; contactPercent?: number },
-): Promise<{ shared?: boolean; contactId?: string | null; contactPercent?: number }> {
+export async function shareFields(groupId: string, ownerId: string, amount: number, d: ShareInput): Promise<ShareFields> {
+  if (d.splits !== undefined) {
+    const rows = d.splits.map((s) => ({ contactId: s.contactId || null, userId: s.userId || null, weight: s.weight, amount: s.amount }));
+    const keys = rows.map((s) => (s.contactId ? `c:${s.contactId}` : `u:${s.userId}`));
+    if (new Set(keys).size !== keys.length) throw new HttpError(400, "A mesma pessoa aparece duas vezes na divisão");
+    if (rows.some((s) => s.userId === ownerId)) throw new HttpError(400, "Quem paga o cartão já entra na divisão");
+    const contactIds = rows.flatMap((s) => (s.contactId ? [s.contactId] : []));
+    if (contactIds.length && (await prisma.contact.count({ where: { groupId, id: { in: contactIds } } })) !== contactIds.length) {
+      throw new HttpError(404, "Pessoa não encontrada");
+    }
+    const userIds = rows.flatMap((s) => (s.userId ? [s.userId] : []));
+    if (userIds.length && (await prisma.membership.count({ where: { groupId, userId: { in: userIds } } })) !== userIds.length) {
+      throw new HttpError(400, "Pessoa não faz parte do grupo");
+    }
+    const mode = rows.length ? (d.splitMode ?? "EQUAL") : "EQUAL";
+    if (mode === "VALUES" && rows.reduce((s, r) => s + r.amount, 0) > amount) throw new HttpError(400, "Os valores passam do total da compra");
+    return { shared: rows.length ? false : Boolean(d.shared), splitMode: mode, ownerWeight: rows.length ? (d.ownerWeight ?? 1) : 1, rows };
+  }
   if (d.contactId) {
     const c = await assertContact(groupId, d.contactId);
-    return { shared: false, contactId: c.id, contactPercent: d.contactPercent ?? c.defaultPercent };
+    const all = (d.contactPercent ?? c.defaultPercent) >= 100;
+    return { shared: false, splitMode: all ? "SHARES" : "EQUAL", ownerWeight: all ? 0 : 1, rows: [{ contactId: c.id, userId: null, weight: 1, amount: 0 }] };
   }
-  if (d.contactId === null) return { shared: d.shared, contactId: null, contactPercent: 0 };
-  // contactId não enviado: marcar como "do grupo" também desfaz a divisão com a pessoa
-  if (d.shared) return { shared: true, contactId: null, contactPercent: 0 };
-  return { shared: d.shared };
+  if (d.contactId === null) return { shared: Boolean(d.shared), splitMode: "EQUAL", ownerWeight: 1, rows: [] };
+  // sem pessoas enviadas: marcar como "da casa" também desfaz a divisão com as pessoas
+  if (d.shared) return { shared: true, splitMode: "EQUAL", ownerWeight: 1, rows: [] };
+  return d.shared === undefined ? {} : { shared: d.shared };
+}
+
+/** Dados do Prisma para gravar a divisão (`replace`: apaga as pessoas que já estavam na compra). */
+export function shareData(s: ShareFields, replace: boolean) {
+  const { rows, ...rest } = s;
+  if (!rows) return rest;
+  return { ...rest, splits: replace ? { deleteMany: {}, create: rows } : { create: rows } };
+}
+
+/** Tira do pedido o que não é coluna da compra (a divisão vai por `shareFields`). */
+export function purchaseColumns<T extends ShareInput>(d: T): Omit<T, keyof ShareInput> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { shared, contactId, contactPercent, splitMode, ownerWeight, splits, ...rest } = d;
+  return rest;
 }
 
 export async function assertBox(groupId: string, boxId: string) {
