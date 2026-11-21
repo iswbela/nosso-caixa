@@ -11,6 +11,11 @@ const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida");
 /** Parte da outra pessoa num gasto dividido: meio a meio ou tudo dela. */
 const splitPercent = z.union([z.literal(50), z.literal(100)], { errorMap: () => ({ message: "A divisão pode ser 50% ou 100%" }) });
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
+/** Foto já reduzida no navegador (256 px): uma imagem pequena em data URL. */
+const photo = z
+  .string()
+  .max(120_000, "A foto ficou grande demais")
+  .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/, "Foto inválida");
 /** "AAAA-MM-DD" -> meio-dia UTC (a data não muda em nenhum fuso do Brasil) */
 export const dayToDate = (d: string) => new Date(`${d}T12:00:00.000Z`);
 
@@ -111,6 +116,7 @@ export const purchaseSchema = z.object({
 export const contactSchema = z.object({
   name: text(60),
   defaultPercent: splitPercent.default(50),
+  photo: photo.nullable().optional(),
 });
 
 export const importRowSchema = z.object({

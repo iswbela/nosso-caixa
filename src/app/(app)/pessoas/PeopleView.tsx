@@ -1,22 +1,25 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/components/AppProvider";
 import type { PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { PurchaseShare, firstName } from "@/components/Share";
-import { Avatar, Field, Modal, SearchBox } from "@/components/ui";
+import { Avatar, SearchBox, initial as initialOf } from "@/components/ui";
 import { api } from "@/lib/client";
 import { matchesQuery } from "@/lib/search";
 import { brl } from "@/lib/money";
 import { MONTHS_SHORT, monthKey, monthLabel } from "@/lib/month";
 import { exportInvoicePdf, slug } from "@/lib/pdf-export";
+import { squarePhoto } from "@/lib/photo";
 
 interface ContactItem {
   id: string;
   name: string;
   defaultPercent: number;
+  /** foto pequena em data URL; sem foto, o avatar mostra a inicial */
+  photo: string | null;
   total: number;
   items: { purchase: PurchaseData; day: string; amount: number; part: number; index: number; total: number }[];
 }
@@ -50,13 +53,23 @@ function byDay(items: Item[]) {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const sumPart = (items: Item[]) => items.reduce((s, i) => s + i.part, 0);
 
-function ContactForm({ initial, onClose }: { initial?: ContactItem; onClose: () => void }) {
+/** Edição de uma pessoa: a foto no centro, os campos em linha e um botão só para salvar. */
+function ContactForm({ initial, color, onClose }: { initial?: ContactItem; color: string; onClose: () => void }) {
   const router = useRouter();
   const { toast } = useApp();
   const [name, setName] = useState(initial?.name ?? "");
   const [percent, setPercent] = useState(initial?.defaultPercent ?? 50);
+  const [photo, setPhoto] = useState<string | null>(initial?.photo ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const title = initial ? "Editar pessoa" : "Nova pessoa";
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
 
   async function run(method: string, url: string, data: unknown, ok: string) {
     setBusy(true);
@@ -74,53 +87,92 @@ function ContactForm({ initial, onClose }: { initial?: ContactItem; onClose: () 
   }
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const data = { name, defaultPercent: percent };
+    const data = { name, defaultPercent: percent, photo };
     if (initial) run("PATCH", `/api/contacts/${initial.id}`, data, "Pessoa atualizada");
     else run("POST", "/api/contacts", data, "Pessoa cadastrada");
   }
+  async function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0];
+    e.target.value = ""; // escolher o mesmo arquivo de novo volta a disparar
+    if (!picked) return;
+    try {
+      setPhoto(await squarePhoto(picked));
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
 
   return (
-    <Modal
-      title={initial ? "Editar pessoa" : "Nova pessoa"}
-      onClose={onClose}
-      footer={
-        <>
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="modal pf" role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
+        <div className="pf-head">
+          <button type="button" className="pf-back" onClick={onClose} aria-label="Voltar">
+            <Icon name="left" />
+          </button>
+          <div>
+            <h2>{title}</h2>
+            <p>Foto, nome e como vocês costumam dividir.</p>
+          </div>
+        </div>
+
+        <div className="pf-photo">
+          {photo ? (
+            <span className="pf-avatar" style={{ backgroundImage: `url("${photo}")` }} role="img" aria-label={`Foto de ${name || "pessoa"}`} />
+          ) : (
+            <span className="pf-avatar" style={{ background: color }} aria-hidden="true">
+              {name.trim() ? initialOf(name) : "?"}
+            </span>
+          )}
+          <button type="button" className="pf-pencil" onClick={() => file.current?.click()} aria-label={photo ? "Trocar foto" : "Adicionar foto"} title={photo ? "Trocar foto" : "Adicionar foto"}>
+            <Icon name="pencil" />
+          </button>
+          <input ref={file} type="file" accept="image/*" hidden onChange={pickPhoto} />
+        </div>
+        {photo && (
+          <button type="button" className="pf-link danger pf-remove" onClick={() => setPhoto(null)}>
+            Remover foto
+          </button>
+        )}
+
+        {error && <div className="error">{error}</div>}
+
+        <div className="pf-fields">
+          <label className="pf-field">
+            <span>Nome</span>
+            <input autoFocus={!initial} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Maria Clara" required maxLength={60} />
+            <small>É por este nome que o chat reconhece a pessoa: “mcdonalds 47 hj maria clara”.</small>
+          </label>
+          <label className="pf-field">
+            <span>Divisão padrão</span>
+            <select value={percent} onChange={(e) => setPercent(Number(e.target.value))}>
+              <option value={50}>Meio a meio (50/50)</option>
+              <option value={100}>100%: o gasto é todo da pessoa</option>
+            </select>
+            <small>Vale quando você não diz a divisão. Dá para mudar em cada gasto.</small>
+          </label>
+        </div>
+
+        <div className="pf-foot">
+          <button type="submit" className="pf-save" disabled={busy}>
+            {busy ? "Salvando…" : "Salvar"}
+          </button>
           {initial && (
             <button
               type="button"
-              className="btn danger ghost"
-              style={{ marginRight: "auto" }}
+              className="pf-link danger"
               disabled={busy}
               onClick={() =>
                 confirm(`Excluir ${initial.name}? Os gastos continuam nos cartões, só deixam de ser divididos com essa pessoa.`) &&
                 run("DELETE", `/api/contacts/${initial.id}`, undefined, "Pessoa excluída")
               }
             >
-              Excluir
+              Excluir pessoa
             </button>
           )}
-          <button type="button" className="btn" onClick={onClose}>
-            Cancelar
-          </button>
-          <button type="submit" form="nc-contact" className="btn primary" disabled={busy}>
-            {busy ? "Salvando…" : "Salvar"}
-          </button>
-        </>
-      }
-    >
-      <form id="nc-contact" className="modal-body" onSubmit={submit}>
-        {error && <div className="error">{error}</div>}
-        <Field label="Nome" hint="É por este nome que o chat reconhece a pessoa: “mcdonalds 47 hj maria clara”.">
-          <input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Maria Clara" required maxLength={60} />
-        </Field>
-        <Field label="Divisão padrão" hint="Vale quando você não diz a divisão. Dá para mudar em cada gasto.">
-          <select className="input" value={percent} onChange={(e) => setPercent(Number(e.target.value))}>
-            <option value={50}>Meio a meio (50/50)</option>
-            <option value={100}>100%: o gasto é todo da pessoa</option>
-          </select>
-        </Field>
+        </div>
       </form>
-    </Modal>
+    </div>
   );
 }
 
@@ -201,7 +253,7 @@ function MobilePeople({
                 setQuery("");
               }}
             >
-              <Avatar name={c.name} color={COLORS[idx % COLORS.length]} size="lg" />
+              <Avatar name={c.name} color={COLORS[idx % COLORS.length]} size="lg" photo={c.photo} />
               <span className="ci-tile-name">{c.name}</span>
               <b>{brl(c.total)}</b>
               <small>{plural(c.items.length, "gasto", "gastos")}</small>
@@ -346,7 +398,7 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
             return (
               <section key={c.id} className="panel" style={{ padding: 16 }}>
                 <div className="contact-head">
-                  <Avatar name={c.name} color={COLORS[idx % COLORS.length]} size="lg" />
+                  <Avatar name={c.name} color={COLORS[idx % COLORS.length]} size="lg" photo={c.photo} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <b>{c.name}</b>
                     <div className="label">Divisão padrão: {c.defaultPercent === 100 ? "100% da pessoa" : "meio a meio (50/50)"}</div>
@@ -443,7 +495,13 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
         </>
       )}
 
-      {form && <ContactForm initial={form.initial} onClose={() => setForm(null)} />}
+      {form && (
+        <ContactForm
+          initial={form.initial}
+          color={COLORS[(form.initial ? contacts.findIndex((c) => c.id === form.initial!.id) : contacts.length) % COLORS.length]}
+          onClose={() => setForm(null)}
+        />
+      )}
     </>
   );
 }

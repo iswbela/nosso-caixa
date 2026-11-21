@@ -26,6 +26,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           id: c.id,
           name: c.name,
           defaultPercent: c.defaultPercent,
+          photo: c.photo,
           total: r?.total ?? 0,
           items: (r?.items ?? [])
             .sort((a, b) => b.part - a.part)
