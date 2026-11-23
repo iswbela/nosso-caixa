@@ -10,6 +10,9 @@ import { money } from "@/lib/money";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
+/** Duração do voo do avatar da lista até a pilha. */
+const FLIGHT_MS = 560;
+
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ------------------------------------------------------------------ presença (entrar e sair com animação)
@@ -168,6 +171,8 @@ export const SplitStack = forwardRef<
   const anchor = useRef<HTMLDivElement>(null);
   const plus = useRef<HTMLButtonElement>(null);
   const pending = useRef<{ id: string; ghost: HTMLElement; from: DOMRect; timer: number } | null>(null);
+  /** voo em andamento: termina na hora se outro começar ou se a pilha sair da tela */
+  const flight = useRef<(() => void) | null>(null);
   const stack = usePresence(people, (p) => p.id, 380);
   const pop = usePresence(open ? ["pop"] : [], (k) => k, 260);
   const [origin, setOrigin] = useState<CSSProperties>({});
@@ -214,6 +219,7 @@ export const SplitStack = forwardRef<
         window.clearTimeout(pending.current.timer);
         pending.current.ghost.remove();
       }
+      flight.current?.();
       // se a pessoa não chegar à pilha, o avatar some sozinho
       const timer = window.setTimeout(() => {
         ghost.remove();
@@ -223,35 +229,47 @@ export const SplitStack = forwardRef<
     },
   }));
 
-  // a pessoa esperada entrou na pilha: o avatar voa em arco até o lugar dela
+  // A pessoa esperada entrou na pilha: o avatar voa em arco até o lugar dela. O destino é medido
+  // de novo a cada quadro, porque durante o voo a gaveta cresce (entram a linha da pessoa e a regra)
+  // e a pilha muda de lugar na tela; o avatar acompanha e pousa exatamente onde ela está.
   useIsoLayoutEffect(() => {
     const p = pending.current;
     if (!p || !anchor.current) return;
     const slot = anchor.current.querySelector<HTMLElement>(`[data-slot="${CSS.escape(p.id)}"]`);
-    const size = plus.current?.getBoundingClientRect();
-    if (!slot || !size) return;
+    if (!slot || !plus.current) return;
     pending.current = null;
     window.clearTimeout(p.timer);
-    const s = slot.getBoundingClientRect();
-    // o lugar ainda está abrindo: o destino é o tamanho final dele, a partir da borda esquerda
-    const dx = s.left + size.width / 2 - (p.from.left + p.from.width / 2);
-    const dy = size.top + size.height / 2 - (p.from.top + p.from.height / 2);
-    const scale = size.width / p.from.width;
     slot.dataset.landing = "1";
-    const anim = p.ghost.animate(
-      [
-        { transform: "translate(0, 0) scale(1)", offset: 0 },
-        { transform: `translate(${dx * 0.3}px, ${dy * 0.25 - 10}px) scale(1.2)`, offset: 0.32 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, offset: 1 },
-      ],
-      { duration: 560, easing: "cubic-bezier(.3, .8, .25, 1)", fill: "forwards" },
-    );
+    const fx = p.from.left + p.from.width / 2;
+    const fy = p.from.top + p.from.height / 2;
+    const start = performance.now();
+    let raf = 0;
     const done = () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(guard);
       delete slot.dataset.landing;
       p.ghost.remove();
+      if (flight.current === done) flight.current = null;
     };
-    anim.onfinish = done;
-    anim.oncancel = done;
+    const step = (now: number) => {
+      if (!slot.isConnected || !plus.current) return done();
+      const t = Math.min(1, (now - start) / FLIGHT_MS);
+      const e = 1 - Math.pow(1 - t, 3);
+      // o lugar ainda está abrindo: o destino é o tamanho final dele (o do botão +), a partir da borda esquerda
+      const av = plus.current.getBoundingClientRect().width;
+      const r = slot.getBoundingClientRect();
+      const dx = r.left + av / 2 - fx;
+      const dy = r.top + r.height / 2 - fy;
+      const arc = Math.sin(Math.PI * e);
+      const scale = 1 + (av / p.from.width - 1) * e + 0.18 * arc;
+      p.ghost.style.transform = `translate(${dx * e}px, ${dy * e - 16 * arc}px) scale(${scale})`;
+      if (t < 1) raf = window.requestAnimationFrame(step);
+      else done();
+    };
+    // aba em segundo plano não anima: o avatar não pode ficar parado no meio do caminho
+    const guard = window.setTimeout(done, FLIGHT_MS + 400);
+    flight.current = done;
+    raf = window.requestAnimationFrame(step);
   });
 
   useEffect(
@@ -260,6 +278,7 @@ export const SplitStack = forwardRef<
         window.clearTimeout(pending.current.timer);
         pending.current.ghost.remove();
       }
+      flight.current?.();
     },
     [],
   );
