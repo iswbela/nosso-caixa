@@ -10,14 +10,14 @@ type Params = { params: Promise<{ id: string }> };
 export const PATCH = handler(async (req: Request, { params }: Params) => {
   const ctx = await apiContext();
   const plan = await assertPlan(ctx.groupId, ctx.user.id, (await params).id);
-  const { createBox, boxId, snapshot, ...data } = await body(req, planUpdateSchema);
+  const { createBox, boxId, snapshot, details, ...data } = await body(req, planUpdateSchema);
   if (data.targetMonth != null && (data.targetMonth < plan.startMonth || data.targetMonth > plan.startMonth + PLAN_MAX_MONTHS)) {
     throw new HttpError(400, "Escolha um mês entre o início do plano e os 3 anos seguintes");
   }
   if (boxId) await assertBoxFree(ctx.groupId, boxId, plan.id);
 
   // Mudou alguma resposta: a projeção muda por causa disso, então a comparação "desde a última vez" recomeça.
-  const answersChanged = Object.keys(data).some((k) => k !== "countLikely");
+  const answersChanged = details !== undefined || Object.keys(data).some((k) => k !== "countLikely");
   await prisma.$transaction(async (tx) => {
     const box =
       createBox && !boxId && !plan.boxId
@@ -35,6 +35,7 @@ export const PATCH = handler(async (req: Request, { params }: Params) => {
       where: { id: plan.id },
       data: {
         ...data,
+        ...(details !== undefined ? { details: details ?? Prisma.DbNull } : {}),
         ...(box ? { boxId: box.id } : boxId !== undefined ? { boxId } : {}),
         ...(snapshot ? { snapshot } : answersChanged ? { snapshot: Prisma.DbNull } : {}),
       },

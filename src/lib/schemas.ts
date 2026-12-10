@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DASH_WIDGETS } from "./widgets.ts";
 import { CARD_NETWORKS, isDesignKey } from "./card-designs.ts";
 import { PLAN_KINDS } from "./plan.ts";
+import { CURRENCIES } from "./fx.ts";
 
 const cents = z.number({ invalid_type_error: "Valor inválido" }).int().min(0, "Valor não pode ser negativo").max(10_000_000_000);
 const month = z.number().int().min(2000 * 12).max(2200 * 12);
@@ -206,6 +207,31 @@ export const boxSchema = z.object({
 
 // Planejamento
 const planRow = { id: z.string().min(1).max(40), label: text(60), amount: cents.refine((v) => v > 0, "Informe o valor"), month };
+const planId = z.string().min(1).max(40);
+const currency = z.enum(CURRENCIES);
+/** Orçamento detalhado: itens na moeda em que são cobrados e opções de intercâmbio. */
+const planDetails = z.object({
+  days: z.number().int().min(0).max(1100).default(0),
+  items: z
+    .array(z.object({ id: planId, label: text(60), amount: cents.refine((v) => v > 0, "Informe o valor"), currency, per: z.enum(["TOTAL", "DAY", "WEEK"]) }))
+    .max(30)
+    .default([]),
+  options: z
+    .array(
+      z.object({
+        id: planId,
+        destination: text(60),
+        agency: z.string().trim().max(60).default(""),
+        weeks: z.number().int().min(1, "Informe as semanas").max(156),
+        currency,
+        price: cents.refine((v) => v > 0, "Informe o preço"),
+      }),
+    )
+    .max(40)
+    .default([]),
+  chosenId: planId.nullable().default(null),
+  marginBps: z.number().int().min(0).max(3000).default(0),
+});
 export const planSchema = z.object({
   kind: z.enum(PLAN_KINDS).default("VIAGEM"),
   name: text(60),
@@ -217,6 +243,7 @@ export const planSchema = z.object({
   monthlySpend: cents.default(0),
   extras: z.array(z.object({ ...planRow, certain: z.boolean() })).max(30).default([]),
   oneOffs: z.array(z.object(planRow)).max(30).default([]),
+  details: planDetails.nullable().default(null),
   countLikely: z.boolean().optional(),
   /** caixinha existente a vincular (null desvincula) */
   boxId: z.string().min(1).nullable().optional(),
@@ -234,6 +261,7 @@ export const planUpdateSchema = z.object({
   monthlySpend: cents.optional(),
   extras: z.array(z.object({ ...planRow, certain: z.boolean() })).max(30).optional(),
   oneOffs: z.array(z.object(planRow)).max(30).optional(),
+  details: planDetails.nullable().optional(),
   countLikely: z.boolean().optional(),
   boxId: z.string().min(1).nullable().optional(),
   createBox: z.boolean().optional(),

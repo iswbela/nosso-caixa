@@ -3,7 +3,7 @@ import { prisma } from "./db";
 import { loadGroup } from "./data";
 import { isTracked } from "./finance";
 import { currentMonth } from "./month";
-import { basisMonth, PLAN_MAX_MONTHS, type BasisMonth, type PlanExtra, type PlanOneOff, type PlanScopeT, type PlanSnapshot } from "./plan";
+import { basisMonth, EMPTY_DETAILS, PLAN_MAX_MONTHS, type BasisMonth, type PlanDetails, type PlanExtra, type PlanOneOff, type PlanScopeT, type PlanSnapshot } from "./plan";
 
 export interface BoxLite {
   id: string;
@@ -80,6 +80,8 @@ export interface PlanLite {
   oneOffs: PlanOneOff[];
   countLikely: boolean;
   snapshot: PlanSnapshot | null;
+  /** orçamento em itens e opções de intercâmbio, quando o plano tem */
+  details: PlanDetails | null;
   boxId: string | null;
 }
 
@@ -100,6 +102,7 @@ export function planLite(p: PlanRow): PlanLite {
     oneOffs: (p.oneOffs ?? []) as unknown as PlanOneOff[],
     countLikely: p.countLikely,
     snapshot: (p.snapshot ?? null) as unknown as PlanSnapshot | null,
+    details: p.details ? { ...EMPTY_DETAILS, ...(p.details as unknown as Partial<PlanDetails>) } : null,
     boxId: p.boxId,
   };
 }

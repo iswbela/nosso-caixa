@@ -9,14 +9,32 @@ import { Amount, MoneyInput } from "@/components/ui";
 import { api } from "@/lib/client";
 import { brl } from "@/lib/money";
 import { monthLabel, monthShortLabel, MONTHS } from "@/lib/month";
-import { PLAN_KINDS, PLAN_KIND_LABEL, PLAN_MAX_MONTHS, projectPlan, spendHints, type BasisMonth, type PlanExtra, type PlanKind, type PlanOneOff, type PlanScopeT } from "@/lib/plan";
+import type { Fx } from "@/lib/fx";
+import {
+  detailCurrencies,
+  detailsCost,
+  EMPTY_DETAILS,
+  hasDetails,
+  PLAN_KINDS,
+  PLAN_KIND_LABEL,
+  PLAN_MAX_MONTHS,
+  projectPlan,
+  spendHints,
+  type BasisMonth,
+  type PlanDetails,
+  type PlanExtra,
+  type PlanKind,
+  type PlanOneOff,
+  type PlanScopeT,
+} from "@/lib/plan";
 import type { BoxLite, PlanLite } from "@/lib/plan-data";
 import { brl0, PlanChart } from "./PlanChart";
+import { EXCHANGE_PRESETS, FxLine, ItemsEditor, MarginField, OptionsEditor, TRIP_PRESETS } from "./PlanCosts";
 
 const STEPS = ["Objetivo", "O que já sabemos", "Gastos médios", "Entradas extras"];
 const EXTRA_PRESETS = ["Venda de um bem", "Venda de ações", "Serviço ou freela", "13º, férias ou bônus", "Restituição do IR"];
 const ONEOFF_PRESETS = ["Natal e festas", "IPVA, IPTU, matrícula"];
-const DEFAULT_NAME: Record<PlanKind, string> = { VIAGEM: "Viagem", COMPRA: "Compra", DIVIDA: "Quitar dívida", LIVRE: "Meu plano" };
+const DEFAULT_NAME: Record<PlanKind, string> = { VIAGEM: "Viagem", INTERCAMBIO: "Intercâmbio", COMPRA: "Compra", DIVIDA: "Quitar dívida", LIVRE: "Meu plano" };
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function MonthSelect({ value, from, to, onChange, label }: { value: number; from: number; to: number; onChange: (m: number) => void; label?: string }) {
@@ -95,6 +113,7 @@ export function PlanWizard({
   dailyBudget,
   members,
   boxes,
+  fx,
   initial,
   prefillBox,
   initialStep,
@@ -104,6 +123,8 @@ export function PlanWizard({
   dailyBudget: Record<PlanScopeT, number>;
   members: number;
   boxes: BoxLite[];
+  /** cotação do dia das moedas estrangeiras */
+  fx: Fx;
   /** plano em edição */
   initial: PlanLite | null;
   /** caixinha de onde o wizard foi aberto */
@@ -121,7 +142,11 @@ export function PlanWizard({
   const [name, setName] = useState(initial?.name ?? prefillBox?.name ?? "");
   const [scope, setScope] = useState<PlanScopeT>(initial?.scope ?? (members > 1 ? "GROUP" : "ME"));
   const [target, setTarget] = useState(clampTarget(initial?.targetMonth ?? prefillBox?.targetMonth ?? m0 + 6));
-  const [costKnown, setCostKnown] = useState(initial ? initial.cost != null : prefillBox ? prefillBox.goal > 0 : true);
+  /** como o custo é informado: um valor, um orçamento item por item (viagem) ou ainda não sei */
+  const [costMode, setCostMode] = useState<"known" | "items" | "unknown">(
+    initial ? (initial.kind === "VIAGEM" && hasDetails(initial.details) ? "items" : initial.cost != null ? "known" : "unknown") : !prefillBox || prefillBox.goal > 0 ? "known" : "unknown",
+  );
+  const [details, setDetails] = useState<PlanDetails>(initial?.details ?? EMPTY_DETAILS);
   const [cost, setCost] = useState(initial?.cost ?? prefillBox?.goal ?? 0);
   const [saved, setSaved] = useState(initial?.saved ?? prefillBox?.balance ?? 0);
   /** "" = sem caixinha, "new" = criar uma, ou o id de uma caixinha existente */
@@ -141,9 +166,24 @@ export function PlanWizard({
   const you = scope === "GROUP" && members > 1 ? "vocês" : "você";
   const owns = scope === "GROUP" && members > 1 ? "vocês terão" : "você terá";
 
+  // Orçamento detalhado: opções de intercâmbio (com os outros custos) ou os itens de uma viagem.
+  const exchange = kind === "INTERCAMBIO";
+  const itemized = exchange || (kind === "VIAGEM" && costMode === "items");
+  const costKnown = costMode === "known";
+  const cleanDetails = useMemo<PlanDetails | null>(() => {
+    if (!itemized) return null;
+    const options = exchange ? details.options.filter((o) => o.destination.trim() && o.price > 0 && o.weeks >= 1).map((o) => ({ ...o, destination: o.destination.trim(), agency: o.agency.trim() })) : [];
+    const items = details.items.filter((i) => i.label.trim() && i.amount > 0).map((i) => ({ ...i, label: i.label.trim() }));
+    const d = { days: exchange ? 0 : details.days, items, options, chosenId: options.find((o) => o.id === details.chosenId)?.id ?? options[0]?.id ?? null, marginBps: details.marginBps };
+    return hasDetails(d) ? d : null;
+  }, [itemized, exchange, details]);
+  const budgetCost = detailsCost(cleanDetails, fx.rates);
+  const planCost = itemized ? budgetCost : kind !== "LIVRE" && costKnown && cost > 0 ? cost : null;
+  const chosen = details.options.find((o) => o.id === details.chosenId) ?? null;
+
   const proj = useMemo(
-    () => projectPlan(rows, { startMonth, targetMonth: target, cost: costKnown ? cost : null, saved, monthlySpend: spendAsked ? monthlySpend : 0, extras, oneOffs }),
-    [rows, startMonth, target, costKnown, cost, saved, spendAsked, monthlySpend, extras, oneOffs],
+    () => projectPlan(rows, { startMonth, targetMonth: target, cost: planCost, saved, monthlySpend: spendAsked ? monthlySpend : 0, extras, oneOffs }),
+    [rows, startMonth, target, planCost, saved, spendAsked, monthlySpend, extras, oneOffs],
   );
   const monthsLeft = Math.max(0, target - m0);
   // caixinhas livres: as que não têm plano, mais a que já é deste plano
@@ -174,7 +214,8 @@ export function PlanWizard({
       name: name.trim(),
       scope,
       targetMonth: target,
-      cost: costKnown && cost > 0 ? cost : null,
+      cost: planCost,
+      details: cleanDetails,
       saved,
       monthlySpend,
       extras: clean(extras),
@@ -248,7 +289,7 @@ export function PlanWizard({
               <div className="field-row">
                 <label className="field">
                   <span>Como vamos chamar esse plano?</span>
-                  <input className="input" value={name} maxLength={60} placeholder={kind === "VIAGEM" ? `Viagem de ${MONTHS[target % 12].toLowerCase()}` : DEFAULT_NAME[kind]} onChange={(e) => setName(e.target.value)} />
+                  <input className="input" value={name} maxLength={60} placeholder={kind === "VIAGEM" ? `Viagem de ${MONTHS[target % 12].toLowerCase()}` : kind === "INTERCAMBIO" ? "Intercâmbio em Londres" : DEFAULT_NAME[kind]} onChange={(e) => setName(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Quando você precisa do dinheiro?</span>
@@ -257,21 +298,48 @@ export function PlanWizard({
                 </label>
               </div>
 
-              {kind !== "LIVRE" && (
+              {exchange && (
+                <>
+                  <fieldset className="wiz-q">
+                    <legend>Quais opções você está cotando?</legend>
+                    <p>
+                      Salve cada combinação de destino, agência e duração com o preço na moeda em que foi cotado. No plano, eu comparo todas e mostro em que mês cada uma cabe. O valor em reais
+                      acompanha a cotação do dia.
+                    </p>
+                    <OptionsEditor details={details} onChange={setDetails} fx={fx} />
+                  </fieldset>
+                  <fieldset className="wiz-q">
+                    <legend>O que mais entra na conta?</legend>
+                    <p>Custos fora do pacote da agência. Os cobrados por semana seguem a duração de cada opção.</p>
+                    <ItemsEditor items={details.items} onChange={(items) => setDetails({ ...details, items })} days={(chosen?.weeks ?? 0) * 7} presets={EXCHANGE_PRESETS} fx={fx} marginBps={details.marginBps} />
+                  </fieldset>
+                </>
+              )}
+
+              {kind !== "LIVRE" && !exchange && (
                 <fieldset className="wiz-q">
                   <legend>Você já sabe quanto isso vai custar?</legend>
                   <div className="opt-grid">
                     <label className={`slot-opt ${costKnown ? "on" : ""}`}>
-                      <input type="radio" name="custo" checked={costKnown} onChange={() => setCostKnown(true)} />
+                      <input type="radio" name="custo" checked={costKnown} onChange={() => setCostMode("known")} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <b>Sim, tenho uma ideia</b>
                         <span style={{ display: "block", marginTop: 8 }}>
-                          <MoneyInput value={cost} onChange={(v) => (setCost(v), setCostKnown(true))} />
+                          <MoneyInput value={cost} onChange={(v) => (setCost(v), setCostMode("known"))} />
                         </span>
                       </span>
                     </label>
-                    <label className={`slot-opt ${costKnown ? "" : "on"}`}>
-                      <input type="radio" name="custo" checked={!costKnown} onChange={() => setCostKnown(false)} />
+                    {kind === "VIAGEM" && (
+                      <label className={`slot-opt ${itemized ? "on" : ""}`}>
+                        <input type="radio" name="custo" checked={itemized} onChange={() => setCostMode("items")} />
+                        <span>
+                          <b>Quero montar o orçamento</b>
+                          <small>Hotel, comida, transporte, passeios: some item por item, em real ou na moeda do destino.</small>
+                        </span>
+                      </label>
+                    )}
+                    <label className={`slot-opt ${!costKnown && !itemized ? "on" : ""}`}>
+                      <input type="radio" name="custo" checked={!costKnown && !itemized} onChange={() => setCostMode("unknown")} />
                       <span>
                         <b>Ainda não sei</b>
                         <small>Sem problema: eu mostro quanto {owns} em {MONTHS[target % 12].toLowerCase()} e você decide o tamanho.</small>
@@ -279,6 +347,44 @@ export function PlanWizard({
                     </label>
                   </div>
                 </fieldset>
+              )}
+
+              {itemized && !exchange && (
+                <fieldset className="wiz-q">
+                  <legend>O orçamento da viagem</legend>
+                  <label className="field" style={{ maxWidth: 260 }}>
+                    <span>Quantos dias de viagem?</span>
+                    <input
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={1100}
+                      value={details.days || ""}
+                      placeholder="7"
+                      onChange={(e) => setDetails({ ...details, days: Math.min(1100, Math.max(0, Math.round(Number(e.target.value)) || 0)) })}
+                    />
+                    <small>Usado nos itens cobrados por dia ou por semana.</small>
+                  </label>
+                  <ItemsEditor items={details.items} onChange={(items) => setDetails({ ...details, items })} days={details.days} presets={TRIP_PRESETS} fx={fx} marginBps={details.marginBps} />
+                </fieldset>
+              )}
+
+              {itemized && detailCurrencies(details).length > 0 && (
+                <fieldset className="wiz-q">
+                  <legend>Câmbio</legend>
+                  <FxLine fx={fx} currencies={detailCurrencies(details)} />
+                  <MarginField value={details.marginBps} onChange={(marginBps) => setDetails({ ...details, marginBps })} />
+                </fieldset>
+              )}
+
+              {itemized && (
+                <div className="sum-row" style={{ borderBottom: 0, fontWeight: 700 }}>
+                  <span className="t" style={{ color: "var(--text)" }}>
+                    {exchange && chosen?.destination ? `Custo de ${chosen.destination.trim()}, ${chosen.weeks} ${chosen.weeks === 1 ? "semana" : "semanas"}` : "Custo total"} pela cotação de hoje
+                  </span>
+                  <span className="money">{budgetCost != null ? brl(budgetCost) : cleanDetails ? "Sem cotação agora" : "Preencha acima"}</span>
+                </div>
               )}
 
               {members > 1 && (

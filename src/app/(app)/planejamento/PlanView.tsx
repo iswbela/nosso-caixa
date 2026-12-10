@@ -9,11 +9,13 @@ import { Amount, Field, Modal, MoneyInput, Switch } from "@/components/ui";
 import { api } from "@/lib/client";
 import { brl } from "@/lib/money";
 import { monthLabel, monthShortLabel, MONTHS } from "@/lib/month";
-import { monthlyToGoal, planChanges, projectPlan, snapshotOf, type BasisMonth } from "@/lib/plan";
+import type { Fx } from "@/lib/fx";
+import { chosenOption, extraPerMonth, firstMonthCovering, hasDetails, monthlyToGoal, monthNet, monthTotal, PLAN_MAX_MONTHS, planChanges, planCost, projectPlan, snapshotOf, type BasisMonth } from "@/lib/plan";
 import type { BoxLite, PlanLite } from "@/lib/plan-data";
 import { brl0, PlanChart } from "./PlanChart";
+import { CostBoard } from "./PlanCosts";
 
-export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; basis: BasisMonth[]; m0: number; box: BoxLite | null; members: number }) {
+export function PlanView({ plan, basis, m0, box, members, fx }: { plan: PlanLite; basis: BasisMonth[]; m0: number; box: BoxLite | null; members: number; fx: Fx }) {
   const router = useRouter();
   const { mutate, toast } = useApp();
   const [countLikely, setCountLikely] = useState(plan.countLikely);
@@ -27,6 +29,33 @@ export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; ba
   const total = countLikely ? proj.withLikely : proj.certain;
   const plural = plan.scope === "GROUP" && members > 1;
   const monthsLeft = plan.targetMonth - m0;
+  /** custo pela cotação de hoje (ou o valor informado, quando o plano não tem orçamento detalhado) */
+  const cost = planCost(plan, fx.rates);
+  const details = hasDetails(plan.details) ? plan.details : null;
+  const chosen = details ? chosenOption(details) : null;
+
+  // Projeção além do mês-alvo: até onde o app tem dados (no máximo o limite de um plano).
+  const from = Math.max(m0, plan.startMonth);
+  const horizonEnd = Math.max(plan.targetMonth, Math.min(plan.startMonth + PLAN_MAX_MONTHS, basis.length ? basis[basis.length - 1].month : plan.targetMonth));
+  const full = useMemo(() => projectPlan(basis, { ...plan, targetMonth: horizonEnd }), [basis, plan, horizonEnd]);
+  const maxAhead = horizonEnd - plan.targetMonth;
+  /** primeiro mês em que o dinheiro previsto cobre o custo */
+  const fitMonth = cost != null && cost > 0 ? firstMonthCovering(full.months, cost, countLikely, from) : null;
+  const [ahead, setAhead] = useState(() => {
+    const need = fitMonth != null && fitMonth > plan.targetMonth ? fitMonth - plan.targetMonth : 0;
+    return Math.min(maxAhead, [6, 12].find((n) => n >= need) ?? maxAhead);
+  });
+  const shown = full.months.filter((m) => m.month <= plan.targetMonth + ahead);
+  const sel = full.months.find((m) => m.month === selected) ?? null;
+  const selTotal = sel ? monthTotal(sel, countLikely) : 0;
+  const canMove = selected !== plan.targetMonth && selected >= from && selected <= plan.startMonth + PLAN_MAX_MONTHS;
+  /** os meses em que mais sobra dinheiro, para escolher quando fazer o plano */
+  const best = full.months
+    .filter((m) => m.month >= from)
+    .map((m) => ({ month: m.month, net: monthNet(m) }))
+    .filter((m) => m.net > 0)
+    .sort((a, b) => b.net - a.net)
+    .slice(0, 3);
   const edit = (step: number) => `/planejamento/novo?editar=${plan.id}&passo=${step}`;
 
   // Primeira vez que o plano é visto: guarda a projeção para comparar nas próximas.
@@ -45,17 +74,24 @@ export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; ba
   }
 
   // Caixinha
-  const goal = box ? box.goal || plan.cost || 0 : 0;
+  const goal = box ? box.goal || cost || 0 : 0;
   const perMonth = box ? monthlyToGoal(goal, box.balance, Math.max(m0, plan.startMonth), plan.targetMonth) : 0;
   const progress = goal > 0 && box ? Math.min(100, Math.max(0, (box.balance / goal) * 100)) : 0;
   const future = proj.months.filter((m) => m.month >= m0);
-  const avgSurplus = future.length ? Math.round(future.reduce((s, m) => s + m.income + m.extraCertain + m.others - m.bills - m.cards - m.estimate - m.oneOff, 0) / future.length) : 0;
+  const avgSurplus = future.length ? Math.round(future.reduce((s, m) => s + monthNet(m), 0) / future.length) : 0;
+  const missing = cost != null ? cost - total : 0;
+  const moreAMonth = extraPerMonth(missing, from, plan.targetMonth);
 
-  const cols = proj.months.map((m) => ({
+  async function moveTo(m: number) {
+    if (await mutate("PATCH", `/api/plans/${plan.id}`, { targetMonth: m }, `Plano movido para ${monthLabel(m).toLowerCase()}`)) setSelected(m);
+  }
+
+  const cols = shown.map((m) => ({
     month: m.month,
     value: m.balance,
     likely: m.likely,
     sub: `${m.closed ? "fatura real" : "parcelas"} ${brl0(m.cards).replace("R$ ", "")}`,
+    tag: [m.month === plan.targetMonth ? "mês do plano" : "", m.month === fitMonth && fitMonth !== plan.targetMonth ? "já cabe" : ""].filter(Boolean).join(" · ") || undefined,
     note: [...plan.extras.filter((e) => e.month === m.month).map((e) => `+ ${e.label}`), ...plan.oneOffs.filter((o) => o.month === m.month).map((o) => `− ${o.label}`)].join(", ") || undefined,
   }));
 
@@ -74,7 +110,20 @@ export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; ba
   ].filter((r) => r.value !== 0);
 
   const answers = [
-    { q: "Quanto vai custar?", a: plan.cost != null ? brl(plan.cost) : "Ainda não sei", step: 1 },
+    {
+      q: "Quanto vai custar?",
+      a:
+        cost == null
+          ? details?.options.length
+            ? "Escolha uma das opções"
+            : "Ainda não sei"
+          : chosen
+            ? `${brl(cost)} · ${chosen.destination}, ${chosen.weeks} ${chosen.weeks === 1 ? "semana" : "semanas"}${chosen.agency ? ` (${chosen.agency})` : ""}`
+            : details
+              ? `${brl(cost)} · orçamento em ${details.items.length} ${details.items.length === 1 ? "item" : "itens"}`
+              : brl(cost),
+      step: 1,
+    },
     { q: "Já separado", a: brl(plan.saved) + (box ? ` · caixinha ${box.name}` : ""), step: 2 },
     { q: "Gasto mensal com compras novas", a: brl(plan.monthlySpend), step: 3 },
     { q: "Meses fora da média", a: plan.oneOffs.length ? plan.oneOffs.map((o) => `${o.label} (${monthShortLabel(o.month)})`).join(", ") : "Nenhum", step: 3 },
@@ -118,10 +167,34 @@ export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; ba
             </div>
           </div>
           <div className="plan-tiles">
-            {plan.cost != null && plan.cost > 0 && (
-              <div className={total >= plan.cost ? "ok" : "short"}>
-                <span className="label">Depois dos {brl(plan.cost)} de {plan.name}</span>
-                <b>{total >= plan.cost ? `sobram ${brl(total - plan.cost)}` : `faltam ${brl(plan.cost - total)}`}</b>
+            {cost != null && cost > 0 && (
+              <div className={total >= cost ? "ok" : "short"}>
+                <span className="label">Depois dos {brl(cost)} de {plan.name}</span>
+                <b>{total >= cost ? `sobram ${brl(total - cost)}` : `faltam ${brl(cost - total)}`}</b>
+              </div>
+            )}
+            {cost != null && cost > 0 && total < cost && (
+              <div>
+                <span className="label">{fitMonth != null ? "Cabe a partir de" : `Até ${monthShortLabel(horizonEnd)}`}</span>
+                <b>{fitMonth != null ? monthLabel(fitMonth) : "ainda não cabe"}</b>
+                {fitMonth != null && (
+                  <button className="btn sm" style={{ marginTop: 8 }} onClick={() => moveTo(fitMonth)}>
+                    Mudar o plano para esse mês
+                  </button>
+                )}
+              </div>
+            )}
+            {cost != null && cost > 0 && total < cost && monthsLeft >= 0 && (
+              <div>
+                <span className="label">Para caber em {monthShortLabel(plan.targetMonth)}</span>
+                <b>{brl(moreAMonth)} a mais por mês</b>
+                <span className="label">guardando além do previsto, de {monthShortLabel(from)} até lá</span>
+              </div>
+            )}
+            {cost != null && cost > 0 && total >= cost && fitMonth != null && fitMonth < plan.targetMonth && (
+              <div>
+                <span className="label">Dá para antecipar</span>
+                <b>já cabe em {monthLabel(fitMonth).toLowerCase()}</b>
               </div>
             )}
             {hasLikely && (
@@ -221,9 +294,83 @@ export function PlanView({ plan, basis, m0, box, members }: { plan: PlanLite; ba
           cols={cols}
           selected={selected}
           onSelect={setSelected}
-          goal={plan.cost ? { value: plan.cost, label: `${plan.name} · ${brl0(plan.cost)}` } : null}
+          goal={cost ? { value: cost, label: `${plan.name} · ${brl0(cost)}` } : null}
         />
+        {maxAhead > 0 && (
+          <div className="choices horizon" role="group" aria-label="Até onde projetar">
+            <span className="label">Projetar</span>
+            {[0, 6, 12, maxAhead]
+              .filter((n, i, all) => n <= maxAhead && all.indexOf(n) === i)
+              .map((n) => (
+                <button key={n} type="button" className={`choice sm ${ahead === n ? "on" : ""}`} aria-pressed={ahead === n} onClick={() => (setAhead(n), selected > plan.targetMonth + n ? setSelected(plan.targetMonth) : null)}>
+                  {n === 0 ? `Até ${monthShortLabel(plan.targetMonth)}` : n === maxAhead ? `Tudo, até ${monthShortLabel(horizonEnd)}` : `+ ${n} meses`}
+                </button>
+              ))}
+          </div>
+        )}
+        {sel && (
+          <div className="plan-month">
+            <div className="head">
+              <span>
+                <b>{monthLabel(sel.month)}</b>
+                <span className="label">
+                  {sel.month === plan.targetMonth ? "Mês do plano" : sel.month - m0 > 0 ? `Daqui a ${sel.month - m0} ${sel.month - m0 === 1 ? "mês" : "meses"}` : sel.month === m0 ? "Este mês" : "Mês passado"}
+                  {sel.month > plan.targetMonth ? " · sem descontar o custo do plano" : ""}
+                </span>
+              </span>
+              {canMove && (
+                <button className="btn sm" onClick={() => moveTo(sel.month)}>
+                  Planejar para este mês
+                </button>
+              )}
+            </div>
+            <div className="plan-tiles">
+              <div>
+                <span className="label">Entra no mês</span>
+                <b>{brl(sel.income + sel.extraCertain + sel.others + (countLikely ? sel.extraLikely : 0))}</b>
+              </div>
+              <div>
+                <span className="label">Sai no mês</span>
+                <b>{brl(sel.bills + sel.cards + sel.estimate + sel.oneOff)}</b>
+              </div>
+              <div>
+                <span className="label">Sobra do mês</span>
+                <b style={{ color: monthNet(sel) + (countLikely ? sel.extraLikely : 0) < 0 ? "var(--red)" : undefined }}>{brl(monthNet(sel) + (countLikely ? sel.extraLikely : 0))}</b>
+              </div>
+              <div className={cost ? (selTotal >= cost ? "ok" : "short") : ""}>
+                <span className="label">Acumulado{cost ? ` · ${selTotal >= cost ? "cobre o plano" : "ainda não cobre"}` : ""}</span>
+                <b>{cost ? (selTotal >= cost ? `sobram ${brl(selTotal - cost)}` : `faltam ${brl(cost - selTotal)}`) : brl(selTotal)}</b>
+              </div>
+            </div>
+          </div>
+        )}
+        {best.length > 0 && (
+          <p className="muted" style={{ marginTop: 12 }}>
+            Meses em que mais sobra:{" "}
+            {best.map((b, i) => (
+              <span key={b.month}>
+                {i > 0 ? ", " : ""}
+                <b style={{ color: "var(--text)" }}>{monthShortLabel(b.month)}</b> (+{brl0(b.net)})
+              </span>
+            ))}
+            . São os melhores para pagar uma parte grande do plano.
+          </p>
+        )}
       </section>
+
+      {details && (
+        <CostBoard
+          details={details}
+          fx={fx}
+          months={full.months}
+          countLikely={countLikely}
+          selected={selected}
+          from={from}
+          cost={cost}
+          editHref={edit(1)}
+          onChoose={(id, c) => mutate("PATCH", `/api/plans/${plan.id}`, { details: { ...details, chosenId: id }, ...(c != null ? { cost: c } : {}) }, "Opção do plano trocada")}
+        />
+      )}
 
       <div className="grid-2">
         <section className="panel card">

@@ -919,6 +919,23 @@ textarea.input { height: auto; padding: 10px 12px; resize: vertical; }
 .plan-chart-labels small.g { color: var(--green); font-weight: 600; }
 .plan-goal { position: absolute; left: -22px; right: -22px; height: 0; border-top: 2px dotted var(--muted); pointer-events: none; }
 .plan-goal span { position: absolute; left: 0; bottom: 5px; height: 22px; padding: 0 10px; border-radius: 7px; background: var(--text); color: var(--panel); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; white-space: nowrap; }
+.plan-chart-labels small.b { color: var(--blue); font-weight: 600; }
+.plan-item.on { border-color: var(--blue); background: color-mix(in srgb, var(--blue-soft) 45%, var(--panel)); }
+.choice.sm { min-height: 30px; padding: 0 11px; border-radius: 9px; font-size: 12px; }
+.choices.horizon { align-items: center; margin-top: 16px; }
+.plan-month { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.plan-month .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-month .head b { display: block; font-size: 14px; }
+.plan-tiles > div > .label { display: block; }
+.fx-line { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text-2); }
+.fx-line b { color: var(--text); font-variant-numeric: tabular-nums; }
+.fx-box { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.fx-card { display: flex; flex-direction: column; gap: 12px; }
+.fx-conv { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+.fx-out { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+.fx-out b { font-size: 20px; letter-spacing: -0.02em; }
+.opt-table tr.on td { background: color-mix(in srgb, var(--blue-soft) 55%, var(--panel)); }
+.opt-table td { vertical-align: top; }
 .plan-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .plan-card { display: flex; flex-direction: column; gap: 8px; padding: 20px; color: inherit; }
 a.plan-card:hover { border-color: var(--blue); }

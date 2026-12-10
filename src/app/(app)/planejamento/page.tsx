@@ -4,15 +4,17 @@ import { prisma } from "@/lib/db";
 import { Icon } from "@/components/Icons";
 import { brl } from "@/lib/money";
 import { monthLabel } from "@/lib/month";
-import { PLAN_KIND_LABEL, projectPlan, type PlanKind } from "@/lib/plan";
+import { chosenOption, firstMonthCovering, PLAN_KIND_LABEL, PLAN_MAX_MONTHS, planCost, projectPlan, type PlanKind } from "@/lib/plan";
 import { loadPlanBasis, planLite, visiblePlans } from "@/lib/plan-data";
+import { loadFx } from "@/lib/fx-data";
+import { FxConverter } from "./PlanCosts";
 
 export default async function PlanningPage() {
   const ctx = await requireContext();
   const rows = await prisma.plan.findMany({ where: visiblePlans(ctx.groupId, ctx.user.id), orderBy: { targetMonth: "asc" } });
   const plans = rows.map(planLite);
   const from = plans.length ? Math.min(...plans.map((p) => p.startMonth)) : undefined;
-  const { basis, members } = await loadPlanBasis(ctx.groupId, ctx.user.id, from);
+  const [{ basis, members, m0 }, fx] = await Promise.all([loadPlanBasis(ctx.groupId, ctx.user.id, from), loadFx()]);
 
   return (
     <>
@@ -45,6 +47,13 @@ export default async function PlanningPage() {
           {plans.map((p) => {
             const proj = projectPlan(basis[p.scope], p);
             const total = p.countLikely ? proj.withLikely : proj.certain;
+            const cost = planCost(p, fx.rates);
+            const chosen = p.details ? chosenOption(p.details) : null;
+            // quando o dinheiro não chega no mês-alvo: o primeiro mês em que chega, olhando além dele
+            const fit =
+              cost != null && cost > 0 && total < cost
+                ? firstMonthCovering(projectPlan(basis[p.scope], { ...p, targetMonth: p.startMonth + PLAN_MAX_MONTHS }).months, cost, p.countLikely, Math.max(m0, p.startMonth))
+                : null;
             return (
               <Link key={p.id} href={`/planejamento/${p.id}`} className="panel plan-card">
                 <span className="label">
@@ -52,11 +61,20 @@ export default async function PlanningPage() {
                   {p.scope === "ME" && members > 1 ? " · só meu" : ""}
                 </span>
                 <h3>{p.name}</h3>
-                <span className="v" style={{ color: total < 0 ? "var(--red)" : undefined }}>{brl(total)}</span>
-                {p.cost != null && p.cost > 0 ? (
-                  <span className={`pill ${total >= p.cost ? "green" : "red"}`} style={{ alignSelf: "flex-start" }}>
-                    {total >= p.cost ? `Sobram ${brl(total - p.cost)}` : `Faltam ${brl(p.cost - total)}`}
+                {chosen && (
+                  <span className="label">
+                    {chosen.destination} · {chosen.weeks} {chosen.weeks === 1 ? "semana" : "semanas"}
+                    {chosen.agency ? ` · ${chosen.agency}` : ""}
                   </span>
+                )}
+                <span className="v" style={{ color: total < 0 ? "var(--red)" : undefined }}>{brl(total)}</span>
+                {cost != null && cost > 0 ? (
+                  <>
+                    <span className={`pill ${total >= cost ? "green" : "red"}`} style={{ alignSelf: "flex-start" }}>
+                      {total >= cost ? `Sobram ${brl(total - cost)}` : `Faltam ${brl(cost - total)}`}
+                    </span>
+                    {total < cost && <span className="label">{fit != null ? `Cabe a partir de ${monthLabel(fit).toLowerCase()}` : "Não cabe nos próximos 3 anos"}</span>}
+                  </>
                 ) : (
                   <span className="label">previstos para o mês</span>
                 )}
@@ -65,6 +83,8 @@ export default async function PlanningPage() {
           })}
         </div>
       )}
+
+      <FxConverter fx={fx} />
     </>
   );
 }
