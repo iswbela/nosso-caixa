@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { apiContext, body, handler, HttpError, json } from "@/lib/api";
 import { planSchema } from "@/lib/schemas";
@@ -7,7 +8,7 @@ import { PLAN_MAX_MONTHS } from "@/lib/plan";
 
 export const POST = handler(async (req: Request) => {
   const ctx = await apiContext();
-  const { createBox, boxId, ...data } = await body(req, planSchema);
+  const { createBox, boxId, details, ...data } = await body(req, planSchema);
   const startMonth = currentMonth();
   if (data.targetMonth < startMonth || data.targetMonth > startMonth + PLAN_MAX_MONTHS) {
     throw new HttpError(400, "Escolha um mês entre agora e os próximos 3 anos");
@@ -21,7 +22,7 @@ export const POST = handler(async (req: Request) => {
             data: { groupId: ctx.groupId, createdById: ctx.user.id, name: data.name, goal: data.cost ?? 0, targetMonth: data.targetMonth },
           })
         : null;
-    return tx.plan.create({ data: { ...data, startMonth, groupId: ctx.groupId, createdById: ctx.user.id, boxId: box?.id ?? boxId ?? null } });
+    return tx.plan.create({ data: { ...data, details: details ?? Prisma.DbNull, startMonth, groupId: ctx.groupId, createdById: ctx.user.id, boxId: box?.id ?? boxId ?? null } });
   });
   return json({ id: plan.id }, 201);
 });

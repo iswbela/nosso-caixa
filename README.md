@@ -43,6 +43,15 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Planejamento**: um wizard pergunta o objetivo, o gasto mensal previsto e o dinheiro extra que pode
   entrar, e projeta quanto haverá no mês-alvo com as faturas, salários e contas reais. O plano guarda só
   as respostas, então acompanha cada fatura importada. Pode ser ligado a uma **caixinha** da reserva.
+  A projeção continua além do mês-alvo (até 3 anos) e mostra **a partir de quando o plano cabe**, quanto
+  guardar a mais por mês para caber antes e os meses em que mais sobra; o alvo pode ser movido com um toque.
+- **Intercâmbio e viagem**: num plano de intercâmbio ficam salvas várias opções (destino, agência, semanas e
+  preço na moeda cotada) mais os outros custos (passagem, visto, custo de vida por semana); o plano compara
+  todas e diz em que mês cada uma cabe. Numa viagem, o orçamento pode ser montado item por item (hotel,
+  comida, transporte, passeios), por dia, por semana ou uma vez.
+- **Câmbio do dia**: euro, libra e dólares (US, CA, AU) convertidos para real pela cotação do dia, com margem
+  opcional para IOF e spread. A cotação vem de APIs públicas (AwesomeAPI, com a Frankfurter de reserva), fica
+  guardada por uma hora e, se a busca falhar, vale a última guardada. Há um conversor na tela de planejamento.
 - Tema claro/escuro e layout responsivo.
 
 ## Stack

@@ -1,14 +1,16 @@
 // Planejamento: quanto vai sobrar até um mês-alvo. Regras puras (sem banco), valores em centavos.
 import { balance, installmentFor, memberPart, ownCost, shareFractions, type CardIn, type GroupData } from "./finance.ts";
 import { currentMonth, dateInMonth } from "./month.ts";
+import { toBRL, type Currency, type FxRates } from "./fx.ts";
 
 /** Até quantos meses à frente um plano pode mirar. */
 export const PLAN_MAX_MONTHS = 36;
 
-export const PLAN_KINDS = ["VIAGEM", "COMPRA", "DIVIDA", "LIVRE"] as const;
+export const PLAN_KINDS = ["VIAGEM", "INTERCAMBIO", "COMPRA", "DIVIDA", "LIVRE"] as const;
 export type PlanKind = (typeof PLAN_KINDS)[number];
 export const PLAN_KIND_LABEL: Record<PlanKind, string> = {
   VIAGEM: "Viagem",
+  INTERCAMBIO: "Intercâmbio",
   COMPRA: "Compra grande",
   DIVIDA: "Quitar uma dívida",
   LIVRE: "Só quero ver até onde chego",
@@ -40,6 +42,94 @@ export interface PlanAnswers {
   monthlySpend: number;
   extras: PlanExtra[];
   oneOffs: PlanOneOff[];
+}
+
+/** Como um item do orçamento é cobrado: uma vez, por dia ou por semana de viagem. */
+export type CostPer = "TOTAL" | "DAY" | "WEEK";
+export const COST_PER_LABEL: Record<CostPer, string> = { TOTAL: "Uma vez", DAY: "Por dia", WEEK: "Por semana" };
+
+/** Item do orçamento (hotel, comida, passagem), na moeda em que é cobrado. */
+export interface PlanCostItem {
+  id: string;
+  label: string;
+  amount: number;
+  currency: Currency;
+  per: CostPer;
+}
+/** Uma cotação de intercâmbio: destino, agência, duração e o preço do pacote. */
+export interface PlanOption {
+  id: string;
+  destination: string;
+  agency: string;
+  weeks: number;
+  currency: Currency;
+  price: number;
+}
+/** Orçamento detalhado de uma viagem ou de um intercâmbio. O custo do plano sai daqui, na cotação do dia. */
+export interface PlanDetails {
+  /** dias de viagem (num intercâmbio, vale a duração da opção) */
+  days: number;
+  items: PlanCostItem[];
+  options: PlanOption[];
+  /** opção de intercâmbio escolhida */
+  chosenId: string | null;
+  /** margem sobre a cotação (IOF, spread), em centésimos de ponto percentual: 350 = 3,5% */
+  marginBps: number;
+}
+export const EMPTY_DETAILS: PlanDetails = { days: 0, items: [], options: [], chosenId: null, marginBps: 0 };
+
+/** Quanto um item custa na moeda dele, para `days` dias de viagem. */
+export function itemAmount(item: Pick<PlanCostItem, "amount" | "per">, days: number): number {
+  if (item.per === "DAY") return item.amount * Math.max(0, days);
+  if (item.per === "WEEK") return item.amount * Math.ceil(Math.max(0, days) / 7);
+  return item.amount;
+}
+
+/** Soma dos itens em reais. `null` quando falta a cotação de alguma moeda usada. */
+export function itemsCost(items: PlanCostItem[], days: number, rates: FxRates, marginBps = 0): number | null {
+  let total = 0;
+  for (const it of items) {
+    const v = toBRL(itemAmount(it, days), it.currency, rates, marginBps);
+    if (v == null) return null;
+    total += v;
+  }
+  return total;
+}
+
+/** Custo de uma opção de intercâmbio em reais: o pacote mais os outros custos, pela duração dela. */
+export function optionCost(d: PlanDetails, o: PlanOption, rates: FxRates): { total: number; pack: number; extras: number } | null {
+  const pack = toBRL(o.price, o.currency, rates, d.marginBps);
+  const extras = itemsCost(d.items, o.weeks * 7, rates, d.marginBps);
+  if (pack == null || extras == null) return null;
+  return { total: pack + extras, pack, extras };
+}
+
+export const chosenOption = (d: PlanDetails): PlanOption | null => d.options.find((o) => o.id === d.chosenId) ?? null;
+export const hasDetails = (d: PlanDetails | null | undefined): d is PlanDetails => !!d && (d.options.length > 0 || d.items.length > 0);
+
+/**
+ * Custo do plano em reais pela cotação de hoje: a opção de intercâmbio escolhida ou, sem opções, a soma
+ * dos itens. `null` quando não há o que somar, nenhuma opção foi escolhida ou falta cotação.
+ */
+export function detailsCost(d: PlanDetails | null | undefined, rates: FxRates): number | null {
+  if (!hasDetails(d)) return null;
+  if (d.options.length > 0) {
+    const o = chosenOption(d);
+    return o ? (optionCost(d, o, rates)?.total ?? null) : null;
+  }
+  return itemsCost(d.items, d.days, rates, d.marginBps);
+}
+
+/** Custo que vale para o plano: o do orçamento detalhado na cotação de hoje ou, sem ele (ou sem cotação), o valor guardado. */
+export function planCost(plan: { cost: number | null; details?: PlanDetails | null }, rates: FxRates): number | null {
+  return detailsCost(plan.details, rates) ?? plan.cost;
+}
+
+/** Moedas estrangeiras usadas no orçamento. */
+export function detailCurrencies(d: PlanDetails | null | undefined): Currency[] {
+  if (!d) return [];
+  const all = [...d.options.map((o) => o.currency), ...d.items.map((i) => i.currency)];
+  return [...new Set(all)].filter((c) => c !== "BRL");
 }
 
 /** O que o app já sabe de um mês, para as pessoas do plano. */
@@ -172,6 +262,26 @@ export function projectPlan(basis: BasisMonth[], a: PlanAnswers) {
   };
 }
 export type PlanProjection = ReturnType<typeof projectPlan>;
+
+/** Quanto sobra (ou falta) só dentro do mês, sem o acumulado. */
+export function monthNet(m: PlanMonth): number {
+  return m.income + m.extraCertain + m.others - m.bills - m.cards - m.estimate - m.oneOff;
+}
+
+/** Quanto haverá em cada mês: só o certo ou contando as entradas prováveis. */
+export const monthTotal = (m: PlanMonth, withLikely: boolean): number => m.balance + (withLikely ? m.likely : 0);
+
+/** Primeiro mês, a partir de `from`, em que o saldo projetado cobre `cost`. `null` se não cobre no horizonte. */
+export function firstMonthCovering(months: PlanMonth[], cost: number, withLikely: boolean, from = -Infinity): number | null {
+  for (const m of months) if (m.month >= from && monthTotal(m, withLikely) >= cost) return m.month;
+  return null;
+}
+
+/** Quanto a mais guardar por mês, de `from` até o alvo, para cobrir o que falta. */
+export function extraPerMonth(missing: number, from: number, targetMonth: number): number {
+  if (missing <= 0) return 0;
+  return Math.ceil(missing / Math.max(1, targetMonth - from + 1));
+}
 
 /** Sugestões de gasto mensal a partir das compras novas dos meses já fechados antes de `m0`. */
 export function spendHints(basis: BasisMonth[], m0: number): { average: number; lowest: number } {

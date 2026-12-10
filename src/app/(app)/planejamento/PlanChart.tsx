@@ -15,6 +15,8 @@ export interface ChartCol {
   sub?: string;
   /** destaque verde abaixo (ex.: "+ carro") */
   note?: string;
+  /** marca azul abaixo (ex.: "mês do plano") */
+  tag?: string;
 }
 
 const H = 170;
@@ -69,6 +71,7 @@ export function PlanChart({
             <div key={c.month} className={c.month === selected ? "on" : ""}>
               <span className="m">{monthShortLabel(c.month)}</span>
               {c.sub != null && <small>{c.sub}</small>}
+              {c.tag && <small className="b">{c.tag}</small>}
               {c.note && <small className="g">{c.note}</small>}
             </div>
           ))}

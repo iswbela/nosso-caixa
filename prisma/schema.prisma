@@ -382,7 +382,7 @@ model Plan {
   id           String      @id @default(cuid())
   groupId      String
   createdById  String
-  kind         String      @default("VIAGEM") // VIAGEM | COMPRA | DIVIDA | LIVRE
+  kind         String      @default("VIAGEM") // VIAGEM | INTERCAMBIO | COMPRA | DIVIDA | LIVRE
   name         String
   scope        PlanScope   @default(GROUP)
   startMonth   Int // mês em que o plano foi criado: a conta começa nele
@@ -394,6 +394,7 @@ model Plan {
   oneOffs      Json        @default("[]") // gastos pontuais: { id, label, amount, month }
   countLikely  Boolean     @default(true) // contar as entradas prováveis no número principal
   snapshot     Json? // última projeção vista: { total, cards: { mês: valor } }
+  details      Json? // orçamento em itens e opções de intercâmbio: { days, items, options, chosenId, marginBps }
   boxId        String?     @unique // caixinha vinculada
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
@@ -401,6 +402,14 @@ model Plan {
   box          ReserveBox? @relation(fields: [boxId], references: [id], onDelete: SetNull)
 
   @@index([groupId])
+}
+
+// Cotação do dia de cada moeda, em reais. Guardada para não buscar a cada página e para valer quando a busca falha.
+model FxRate {
+  code      String   @id // EUR, USD, GBP…
+  rate      Float // reais por 1 unidade da moeda
+  source    String   @default("")
+  fetchedAt DateTime @default(now())
 }
 
 // Lembrete de um gasto futuro: só aviso (mensagem + valor), não entra em nenhuma conta nem saldo.

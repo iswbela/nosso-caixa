@@ -105,21 +105,24 @@ export function MoneyInput({
   onChange,
   autoFocus,
   allowNegative,
+  prefix = "R$",
 }: {
   value: number;
   onChange: (cents: number) => void;
   autoFocus?: boolean;
   allowNegative?: boolean;
+  /** símbolo da moeda mostrado dentro do campo */
+  prefix?: string;
 }) {
   const [neg, setNeg] = useState(value < 0);
   return (
     <div style={{ position: "relative" }}>
-      <span style={{ position: "absolute", left: 12, top: 10, color: "var(--faint)", fontWeight: 600 }}>R$</span>
+      <span style={{ position: "absolute", left: 12, top: 10, color: "var(--faint)", fontWeight: 600 }}>{prefix}</span>
       <input
         className="input"
         inputMode="numeric"
         autoFocus={autoFocus}
-        style={{ paddingLeft: 38, fontWeight: 600 }}
+        style={{ paddingLeft: 20 + 9 * prefix.length, fontWeight: 600 }}
         value={(neg && value !== 0 ? "-" : "") + money(Math.abs(value))}
         onChange={(e) => {
           const raw = e.target.value;
