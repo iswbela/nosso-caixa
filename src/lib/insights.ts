@@ -1,7 +1,7 @@
 // Dados dos cards opcionais da visão geral. Regras puras (sem banco), valores em centavos.
 import { balance, installmentFor, memberPart, ownCost, shareFractions, type GroupData, type PurchaseIn } from "./finance.ts";
-import { isActive } from "./month.ts";
 import { categoryOf, type CategoryRuleIn, type PurchaseCategory } from "./categories.ts";
+import type { PlanGlance } from "./plan-data.ts";
 
 /** Parte de quem está logado em uma parcela/cobrança do cartão (ou null se não lhe diz respeito). */
 export function myPart(g: GroupData, viewerId: string, p: PurchaseIn, amount: number, myFr: number): number | null {
@@ -12,30 +12,6 @@ export function myPart(g: GroupData, viewerId: string, p: PurchaseIn, amount: nu
   if (card.ownerId !== viewerId) return (p.splits ?? []).some((s) => s.userId === viewerId) ? memberPart(p, amount, viewerId) : null;
   // fora da fatura o valor já está em outra compra: aqui só entra (negativa) a parte da pessoa
   return ownCost(p, amount);
-}
-
-/** Para onde vai o dinheiro de quem está logado no mês `m`. */
-export function categoryBreakdown(g: GroupData, viewerId: string, m: number) {
-  const myFr = shareFractions(g, m).get(viewerId) ?? 0;
-  const by = new Map<string, number>();
-  const add = (k: string, v: number) => v > 0 && by.set(k, (by.get(k) ?? 0) + v);
-
-  for (const b of g.bills) {
-    if (!isActive(m, b.startMonth, b.endMonth)) continue;
-    if (b.shared) add(b.category, Math.round(b.amount * myFr));
-    else if (b.payerId === viewerId) add(b.category, b.amount);
-  }
-  let card = 0;
-  for (const p of g.purchases) {
-    const inst = installmentFor(p, m);
-    if (!inst) continue;
-    card += myPart(g, viewerId, p, inst.amount, myFr) ?? 0;
-  }
-  add("CARTAO", card);
-  add("DIA", g.members.find((mm) => mm.userId === viewerId)?.dailyBudget ?? 0);
-
-  const items = [...by.entries()].map(([key, amount]) => ({ key, amount })).sort((a, b) => b.amount - a.amount);
-  return { total: items.reduce((s, i) => s + i.amount, 0), items };
 }
 
 /**
@@ -106,8 +82,11 @@ export function commitments(g: GroupData, viewerId: string, m: number) {
 }
 
 export type Insights = {
-  categorias: ReturnType<typeof categoryBreakdown>;
+  /** compras do cartão no mês, sua parte, por categoria */
+  categorias: { total: number; items: { key: PurchaseCategory; amount: number }[] };
   proximos: ReturnType<typeof outlook>;
   assinaturas: ReturnType<typeof commitments>;
   reserva: { total: number; goal: number; recent: { id: string; description: string; amount: number; date: string }[] };
+  /** planejamentos escolhidos no card Reserva, por id */
+  planos: Record<string, PlanGlance>;
 };

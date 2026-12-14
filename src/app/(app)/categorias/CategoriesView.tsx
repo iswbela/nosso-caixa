@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icons";
 import { Amount, Modal, SearchBox, Switch } from "@/components/ui";
 import {
   PURCHASE_CATEGORIES,
+  PURCHASE_CATEGORY_COLOR as COLOR,
   PURCHASE_CATEGORY_ICON as ICON,
   PURCHASE_CATEGORY_LABEL as LABEL,
   isPurchaseCategory,
@@ -96,7 +97,7 @@ export function CategoriesView({ month, months, purchases, rules }: { month: num
                 const on = sel === it.key;
                 const share = Math.round((it.amount / Math.max(1, total)) * 100);
                 return (
-                  <li key={it.key}>
+                  <li key={it.key} style={{ ["--c" as string]: COLOR[it.key] }}>
                     <button
                       className={`cat-bar${on ? " on" : ""}${sel && !on ? " dim" : ""}`}
                       aria-pressed={on}
@@ -130,7 +131,7 @@ export function CategoriesView({ month, months, purchases, rules }: { month: num
           <div className="card-title">
             {sel ? LABEL[sel] : "Total"} nos últimos meses
           </div>
-          <div className="cat-cols" role="list" aria-label={`${sel ? LABEL[sel] : "Total"} por mês`}>
+          <div className="cat-cols" role="list" aria-label={`${sel ? LABEL[sel] : "Total"} por mês`} style={sel ? { ["--c" as string]: COLOR[sel] } : undefined}>
             {hist.map((h) => {
               const on = h.month === month;
               return (
@@ -180,7 +181,7 @@ export function CategoriesView({ month, months, purchases, rules }: { month: num
                   <b>{p.description}</b>
                   <small>{[shortDay(p.day), p.installment].filter(Boolean).join(" · ")}</small>
                 </span>
-                <button className={`cat-chip${p.manual ? " manual" : ""}`} onClick={() => setEditing(p)} aria-label={`Categoria de ${p.description}: ${LABEL[p.category]}. Alterar`}>
+                <button className={`cat-chip${p.manual ? " manual" : ""}`} style={{ ["--c" as string]: COLOR[p.category] }} onClick={() => setEditing(p)} aria-label={`Categoria de ${p.description}: ${LABEL[p.category]}. Alterar`}>
                   <Icon name={ICON[p.category]} />
                   {LABEL[p.category]}
                   <Icon name="down" />
@@ -265,7 +266,7 @@ function CategorySheet({ purchase, onClose }: { purchase: Purchase; onClose: () 
         <div className="label">{purchase.description}</div>
         <div className="cat-pick" role="radiogroup" aria-label="Categoria">
           {PURCHASE_CATEGORIES.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={cat === c} className={cat === c ? "on" : ""} onClick={() => setCat(c)}>
+            <button key={c} type="button" role="radio" aria-checked={cat === c} className={cat === c ? "on" : ""} style={{ ["--c" as string]: COLOR[c] }} onClick={() => setCat(c)}>
               <Icon name={ICON[c]} />
               {LABEL[c]}
             </button>

@@ -3,7 +3,8 @@ import { prisma } from "./db";
 import { loadGroup } from "./data";
 import { isTracked } from "./finance";
 import { currentMonth } from "./month";
-import { basisMonth, EMPTY_DETAILS, PLAN_MAX_MONTHS, type BasisMonth, type PlanDetails, type PlanExtra, type PlanOneOff, type PlanScopeT, type PlanSnapshot } from "./plan";
+import { loadFx } from "./fx-data";
+import { basisMonth, EMPTY_DETAILS, firstMonthCovering, planCost, projectPlan, PLAN_MAX_MONTHS, type BasisMonth, type PlanDetails, type PlanExtra, type PlanOneOff, type PlanScopeT, type PlanSnapshot } from "./plan";
 
 export interface BoxLite {
   id: string;
@@ -109,3 +110,51 @@ export function planLite(p: PlanRow): PlanLite {
 
 /** Planos que quem está logado pode ver: os do grupo e os "só meus". */
 export const visiblePlans = (groupId: string, viewerId: string) => ({ groupId, OR: [{ scope: "GROUP" as const }, { createdById: viewerId }] });
+
+/** Resumo de um planejamento para o card Reserva da visão geral. */
+export interface PlanGlance {
+  id: string;
+  name: string;
+  targetMonth: number;
+  /** "vocês" quando o plano é do grupo e o grupo tem mais de uma pessoa */
+  plural: boolean;
+  /** quanto deve haver no mês do plano */
+  total: number;
+  /** quanto vai custar (pela cotação de hoje, quando o plano é em moeda estrangeira) */
+  cost: number | null;
+  /** quando o dinheiro não chega no mês do plano: o primeiro mês em que chega */
+  fitMonth: number | null;
+  box: { name: string; balance: number; goal: number } | null;
+}
+
+/** Os planejamentos que quem está logado vê, para escolher no card Reserva. */
+export async function listPlans(groupId: string, viewerId: string) {
+  return prisma.plan.findMany({ where: visiblePlans(groupId, viewerId), orderBy: { targetMonth: "asc" }, select: { id: true, name: true, targetMonth: true } });
+}
+
+/** Mesma conta da página do planejamento, resumida. null quando o plano não existe mais ou não é visível. */
+export async function loadPlanGlance(groupId: string, viewerId: string, planId: string): Promise<PlanGlance | null> {
+  const row = await prisma.plan.findFirst({ where: { id: planId, ...visiblePlans(groupId, viewerId) } });
+  if (!row) return null;
+  const plan = planLite(row);
+  const [{ m0, basis, members }, fx, boxes] = await Promise.all([loadPlanBasis(groupId, viewerId, plan.startMonth), loadFx(), loadBoxes(groupId, viewerId)]);
+  const b = basis[plan.scope];
+  const proj = projectPlan(b, plan);
+  const total = plan.countLikely ? proj.withLikely : proj.certain;
+  const cost = planCost(plan, fx.rates);
+  const fitMonth =
+    cost != null && cost > 0 && total < cost
+      ? firstMonthCovering(projectPlan(b, { ...plan, targetMonth: plan.startMonth + PLAN_MAX_MONTHS }).months, cost, plan.countLikely, Math.max(m0, plan.startMonth))
+      : null;
+  const box = boxes.find((x) => x.id === plan.boxId);
+  return {
+    id: plan.id,
+    name: plan.name,
+    targetMonth: plan.targetMonth,
+    plural: plan.scope === "GROUP" && members > 1,
+    total,
+    cost,
+    fitMonth,
+    box: box ? { name: box.name, balance: box.balance, goal: box.goal || cost || 0 } : null,
+  };
+}

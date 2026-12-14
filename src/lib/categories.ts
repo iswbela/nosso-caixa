@@ -71,6 +71,14 @@ export const PURCHASE_CATEGORY_ICON: Record<PurchaseCategory, string> = {
   OUTROS: "dots",
 };
 
+/**
+ * Cor de cada categoria nos gráficos (variáveis --cat-* do globals.css, com tons próprios no tema escuro).
+ * A cor segue a categoria, nunca a posição no ranking, e sempre aparece junto do ícone e do nome.
+ */
+export const PURCHASE_CATEGORY_COLOR = Object.fromEntries(
+  PURCHASE_CATEGORIES.map((c) => [c, `var(--cat-${c.toLowerCase()})`]),
+) as Record<PurchaseCategory, string>;
+
 export function isPurchaseCategory(v: unknown): v is PurchaseCategory {
   return typeof v === "string" && (PURCHASE_CATEGORIES as readonly string[]).includes(v);
 }
