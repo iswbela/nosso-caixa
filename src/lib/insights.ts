@@ -1,9 +1,10 @@
 // Dados dos cards opcionais da visão geral. Regras puras (sem banco), valores em centavos.
 import { balance, installmentFor, memberPart, ownCost, shareFractions, type GroupData, type PurchaseIn } from "./finance.ts";
 import { isActive } from "./month.ts";
+import { categoryOf, type CategoryRuleIn, type PurchaseCategory } from "./categories.ts";
 
 /** Parte de quem está logado em uma parcela/cobrança do cartão (ou null se não lhe diz respeito). */
-function myPart(g: GroupData, viewerId: string, p: PurchaseIn, amount: number, myFr: number): number | null {
+export function myPart(g: GroupData, viewerId: string, p: PurchaseIn, amount: number, myFr: number): number | null {
   const card = g.cards.find((c) => c.id === p.cardId);
   if (!card) return null;
   if (p.shared && !p.offInvoice) return Math.round(amount * myFr);
@@ -35,6 +36,31 @@ export function categoryBreakdown(g: GroupData, viewerId: string, m: number) {
 
   const items = [...by.entries()].map(([key, amount]) => ({ key, amount })).sort((a, b) => b.amount - a.amount);
   return { total: items.reduce((s, i) => s + i.amount, 0), items };
+}
+
+/**
+ * O que é cada compra do cartão no mês `m`, por categoria.
+ * `mine`: a parte de quem está logado (o que é dela de verdade, em todos os cartões do grupo).
+ * `invoice`: o valor inteiro das compras nas faturas dos cartões dela, como está no banco.
+ */
+export type CategoryView = "mine" | "invoice";
+
+export function purchasesByCategory(g: GroupData, viewerId: string, m: number, rules: CategoryRuleIn[], view: CategoryView) {
+  const myFr = shareFractions(g, m).get(viewerId) ?? 0;
+  const rows: { id: string; category: PurchaseCategory; amount: number }[] = [];
+  for (const p of g.purchases) {
+    const inst = installmentFor(p, m);
+    if (!inst) continue;
+    let v: number | null;
+    if (view === "mine") v = myPart(g, viewerId, p, inst.amount, myFr);
+    else v = !p.offInvoice && g.cards.find((c) => c.id === p.cardId)?.ownerId === viewerId ? inst.amount : null;
+    if (v == null || v <= 0) continue;
+    rows.push({ id: p.id, category: categoryOf(p, rules), amount: v });
+  }
+  const by = new Map<PurchaseCategory, number>();
+  for (const r of rows) by.set(r.category, (by.get(r.category) ?? 0) + r.amount);
+  const items = [...by.entries()].map(([key, amount]) => ({ key, amount })).sort((a, b) => b.amount - a.amount);
+  return { total: items.reduce((s, i) => s + i.amount, 0), items, rows };
 }
 
 /** Sobra prevista de quem está logado nos próximos `n` meses, a partir de `m`. */

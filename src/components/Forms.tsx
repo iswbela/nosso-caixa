@@ -51,6 +51,8 @@ export interface PurchaseData {
   offInvoice: boolean;
   /** veio do Open Finance e ainda não foi conferida com a fatura importada */
   provisional?: boolean;
+  /** categoria escolhida só para esta compra (null = a das palavras-chave) */
+  category?: string | null;
 }
 export interface IncomeData {
   id: string;

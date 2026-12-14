@@ -1,0 +1,60 @@
+import { requireContext } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { loadGroup, pageMonth } from "@/lib/data";
+import { categoryOf, ruleCategory } from "@/lib/categories";
+import { installmentFor } from "@/lib/finance";
+import { purchasesByCategory } from "@/lib/insights";
+import { CategoriesView } from "./CategoriesView";
+
+/** Dia da compra (AAAA-MM-DD) no fuso de Brasília. */
+const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+
+export default async function CategoriesPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+  const ctx = await requireContext();
+  const { m, first } = await pageMonth(ctx.groupId, ctx.user.id, (await searchParams).m);
+  const [{ data }, rules] = await Promise.all([
+    loadGroup(ctx.groupId, m),
+    prisma.categoryRule.findMany({ where: { groupId: ctx.groupId }, orderBy: { keyword: "asc" } }),
+  ]);
+  const ruleList = rules.map((r) => ({ keyword: r.keyword, category: r.category }));
+
+  // o mês em tela e os 5 anteriores, sem nenhum antes da primeira fatura importada
+  const from = Math.max(m - 5, first ?? -Infinity);
+  const months = Array.from({ length: m - from + 1 }, (_, k) => from + k).map((mm) => ({
+    month: mm,
+    mine: purchasesByCategory(data, ctx.user.id, mm, ruleList, "mine").items,
+    invoice: purchasesByCategory(data, ctx.user.id, mm, ruleList, "invoice").items,
+  }));
+
+  // compras do mês em tela, com o valor de cada visão
+  const mine = new Map(purchasesByCategory(data, ctx.user.id, m, ruleList, "mine").rows.map((r) => [r.id, r.amount]));
+  const invoice = new Map(purchasesByCategory(data, ctx.user.id, m, ruleList, "invoice").rows.map((r) => [r.id, r.amount]));
+  const purchases = data.purchases
+    .filter((p) => mine.has(p.id) || invoice.has(p.id))
+    .map((p) => {
+      const inst = installmentFor(p, m)!;
+      return {
+        id: p.id,
+        description: p.description,
+        day: dayKey.format(p.purchasedAt ?? new Date()),
+        installment: p.recurring ? "Assinatura" : inst.total > 1 ? `${inst.index}/${inst.total}` : "",
+        category: categoryOf(p, ruleList),
+        /** categoria escolhida só para esta compra */
+        manual: p.category ?? null,
+        /** a que as palavras-chave dariam */
+        auto: ruleCategory(p.description, ruleList, p.recurring),
+        mine: mine.get(p.id) ?? 0,
+        invoice: invoice.get(p.id) ?? 0,
+      };
+    })
+    .sort((a, b) => b.day.localeCompare(a.day));
+
+  return (
+    <CategoriesView
+      month={m}
+      months={months}
+      purchases={purchases}
+      rules={rules.map((r) => ({ id: r.id, keyword: r.keyword, category: r.category }))}
+    />
+  );
+}

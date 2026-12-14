@@ -20,6 +20,11 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
 - **Cartões**: compras à vista, parceladas (até 24x) e assinaturas; cada compra vai para um
   cartão e pode ser compartilhada com o grupo. A fatura tem filtro por texto e por pessoa
   ("Só Maria"), que mostra quanto ela deve e qual é a sua parte nessas compras.
+- **Categorias**: as compras do cartão entram sozinhas em categorias amplas (Farmácia, Jogos, Roupas,
+  Pets, Carro e gasolina, Assinaturas, Contas, Emergência…) por palavras-chave ("Araujo" é Farmácia,
+  "PayPal" e "IOF" são Jogos, "Enjoei" é Roupas). Ao mudar a categoria de uma compra dá para levar as
+  parecidas junto, criando uma palavra-chave do grupo. A tela mostra a sua parte ou a fatura inteira por
+  categoria e o histórico dos últimos meses.
 - **Lançar pelo chat**: botão flutuante em todas as telas. Frases livres, em qualquer ordem:
   `mcdonalds 47 hoje`, `ontem uber 23,90`, `tênis 600 em 3x terça`. Citar uma pessoa cadastrada
   divide o gasto com ela: `mcdonalds 47 hj maria clara` (use `100%` ou `metade` para mudar a divisão).

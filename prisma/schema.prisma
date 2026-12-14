@@ -86,6 +86,7 @@ model Group {
   boxes         ReserveBox[]
   plans         Plan[]
   terminations  Termination[]
+  categoryRules CategoryRule[]
 }
 
 model Membership {
@@ -264,6 +265,7 @@ model CardPurchase {
   importId       String? // fatura importada que criou esta compra
   externalId     String? // id da transação na Pluggy (evita trazer a mesma compra duas vezes)
   provisional    Boolean          @default(false) // veio do Open Finance e ainda não foi conferida com a fatura importada
+  category       String? // categoria escolhida só para esta compra (lib/categories.ts); null = a das palavras-chave
   purchasedAt    DateTime         @default(now())
   createdAt      DateTime         @default(now())
   group          Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
@@ -425,4 +427,18 @@ model Alert {
   group       Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
   @@index([groupId, resolvedAt])
+}
+
+// Palavra-chave do grupo: toda compra cuja descrição tenha `keyword` (começando numa palavra) cai em `category`.
+// Vence as palavras-chave que já vêm com o app; a escolha feita numa compra vence esta.
+model CategoryRule {
+  id          String   @id @default(cuid())
+  groupId     String
+  createdById String
+  keyword     String // normalizada: minúsculas, sem acento
+  category    String
+  createdAt   DateTime @default(now())
+  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, keyword])
 }

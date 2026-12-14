@@ -13,6 +13,7 @@ export const MENU: NavItem[] = [
   { href: "/", label: "Visão geral", icon: "grid", short: "Início", tabIcon: "home" },
   { href: "/fluxo", label: "Fluxo de caixa", icon: "flow", short: "Fluxo" },
   { href: "/cartoes", label: "Cartões", icon: "card", short: "Cartões" },
+  { href: "/categorias", label: "Categorias", icon: "pie", short: "Categorias" },
   { href: "/planejamento", label: "Planejamento", icon: "target", short: "Planos" },
   { href: "/importar", label: "Importar fatura", icon: "upload", short: "Importar" },
   { href: "/pessoas", label: "Pessoas", icon: "users", short: "Pessoas" },
