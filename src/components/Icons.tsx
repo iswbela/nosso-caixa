@@ -120,6 +120,27 @@ const P: Record<string, React.ReactNode> = {
       <path d="M9.5 4v16" />
     </>
   ),
+  // categorias das compras
+  pie: <path d="M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z" />,
+  food: <path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 8H17" />,
+  fuel: <path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3.5 21h13M7.5 8h5M15 10h2a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 0 3 0V8l-3-3" />,
+  pill: <path d="M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7zM7 10.5l6.5 6.5" />,
+  shirt: <path d="M8 3 3 6l2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z" />,
+  box: <path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5 12 12l8.5-4.5M12 12v9" />,
+  game: <path d="M7 7h10a5 5 0 0 1 4.8 6.4l-.9 3.2a2.5 2.5 0 0 1-4.3 1L14.5 15h-5l-2.1 2.6a2.5 2.5 0 0 1-4.3-1l-.9-3.2A5 5 0 0 1 7 7zM8 10v3M6.5 11.5h3M15.5 11h.01M17.5 13h.01" />,
+  ticket: <path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3zM14 6v12" />,
+  paw: (
+    <>
+      <path d="M12 12c-3 0-5.5 3.5-5.5 5.5 0 1.5 1 2.5 2.5 2.5 1.2 0 2-.6 3-.6s1.8.6 3 .6c1.5 0 2.5-1 2.5-2.5 0-2-2.5-5.5-5.5-5.5z" />
+      <circle cx="5.5" cy="10" r="1.8" />
+      <circle cx="9.5" cy="5.5" r="1.8" />
+      <circle cx="14.5" cy="5.5" r="1.8" />
+      <circle cx="18.5" cy="10" r="1.8" />
+    </>
+  ),
+  repeat: <path d="M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4" />,
+  alert: <path d="M12 4 2.5 20h19zM12 10v4M12 17h.01" />,
+  dots: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
 };
 
 export type IconName = keyof typeof P;

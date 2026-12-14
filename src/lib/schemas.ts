@@ -3,6 +3,7 @@ import { DASH_WIDGETS } from "./widgets.ts";
 import { CARD_NETWORKS, isDesignKey } from "./card-designs.ts";
 import { PLAN_KINDS } from "./plan.ts";
 import { CURRENCIES } from "./fx.ts";
+import { PURCHASE_CATEGORIES, normalize } from "./categories.ts";
 
 const cents = z.number({ invalid_type_error: "Valor inválido" }).int().min(0, "Valor não pode ser negativo").max(10_000_000_000);
 const month = z.number().int().min(2000 * 12).max(2200 * 12);
@@ -127,6 +128,18 @@ export const purchaseSchema = z.object({
   /** só controle: não soma na fatura (o valor já está em outra compra dela) */
   offInvoice: z.boolean().optional(),
   purchasedAt: isoDay.transform(dayToDate).optional(),
+  /** categoria escolhida só para esta compra; null volta para a das palavras-chave */
+  category: z.enum(PURCHASE_CATEGORIES).nullable().optional(),
+});
+
+/** Palavra-chave do grupo: compras com ela na descrição caem na categoria. */
+export const categoryRuleSchema = z.object({
+  keyword: z
+    .string()
+    .transform(normalize)
+    .refine((v) => v.length >= 2, "Escreva ao menos 2 letras")
+    .refine((v) => v.length <= 60, "Palavra-chave longa demais"),
+  category: z.enum(PURCHASE_CATEGORIES),
 });
 
 export const contactSchema = z.object({

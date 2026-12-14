@@ -53,3 +53,22 @@ test("preferência de cards inválida volta ao padrão", () => {
   assert.deepEqual(dashCards(undefined), ["divisao", "moradia"]);
   assert.deepEqual(dashCards(["reserva", "xpto"]), ["reserva", "moradia"]);
 });
+
+test("compras por categoria: parte de quem está logado ou fatura inteira", async () => {
+  const { purchasesByCategory } = await import("./insights.ts");
+  const g = {
+    ...solo,
+    purchases: [
+      { id: "p1", cardId: solo.cards[0].id, description: "Araujo Loja", amount: 3000, installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false },
+      { id: "p2", cardId: solo.cards[0].id, description: "Paypal*Pp*", amount: 1000, installments: 2, firstMonth: M, recurring: false, endMonth: null, shared: false },
+      { id: "p3", cardId: solo.cards[0].id, description: "Renner", amount: 4000, installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false, category: "EMERGENCIA" },
+    ],
+  };
+  const r = purchasesByCategory(g, "u1", M, [{ keyword: "paypal", category: "LAZER" }], "invoice");
+  assert.deepEqual(r.items, [
+    { key: "EMERGENCIA", amount: 4000 },
+    { key: "FARMACIA", amount: 3000 },
+    { key: "LAZER", amount: 500 },
+  ]);
+  assert.equal(r.total, 7500);
+});

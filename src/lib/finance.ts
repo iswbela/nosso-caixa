@@ -88,6 +88,8 @@ export interface PurchaseIn {
   offInvoice?: boolean;
   /** Veio do Open Finance e ainda não foi conferida com a fatura importada. Soma normalmente. */
   provisional?: boolean;
+  /** Categoria escolhida só para esta compra (ausente/null = a das palavras-chave). */
+  category?: string | null;
 }
 export interface BillIn {
   id: string;
