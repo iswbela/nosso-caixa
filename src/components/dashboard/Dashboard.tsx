@@ -4,20 +4,23 @@ import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { Dashboard as D } from "@/lib/finance";
 import type { Insights } from "@/lib/insights";
+import type { PlanGlance } from "@/lib/plan-data";
 import { MONTHS, monthKey, monthLabel, monthShortLabel } from "@/lib/month";
 import { brl, pct } from "@/lib/money";
-import { DASH_WIDGETS, DEFAULT_DASH_CARDS, WIDGET_INFO, type DashWidget } from "@/lib/widgets";
+import { DASH_WIDGETS, DEFAULT_DASH_CARDS, WIDGET_INFO, planOf, reservePlanSlot, widgetOf } from "@/lib/widgets";
+import { PURCHASE_CATEGORY_COLOR, PURCHASE_CATEGORY_ICON, PURCHASE_CATEGORY_LABEL } from "@/lib/categories";
 import { useApp } from "../AppProvider";
-import { CATEGORY_LABEL } from "../Forms";
 import { CreditCard } from "../CreditCard";
 import { Icon } from "../Icons";
 import { Amount, Avatar, CheckCircle, Modal } from "../ui";
 import { CalendarArt, CardArt, HelmetArt, HouseArt, LeatherWalletArt, ScalesArt, WalletArt } from "../Illustrations";
 
-export function Dashboard({ d, slots, extra }: { d: D; slots: DashWidget[]; extra: Partial<Insights> }) {
+type PlanOpt = { id: string; name: string; targetMonth: number };
+
+export function Dashboard({ d, raw, extra, plans }: { d: D; raw: string[]; extra: Partial<Insights>; plans: PlanOpt[] }) {
   const empty = d.saldo.salary === 0 && d.contas.items.length === 0 && d.divisao.total === 0;
   const [editing, setEditing] = useState<number | null>(null);
-  const slot = (i: number) => <Slot w={slots[i]} d={d} extra={extra} onCustomize={() => setEditing(i)} />;
+  const slot = (i: number) => <Slot value={raw[i]} d={d} extra={extra} onCustomize={() => setEditing(i)} />;
   return (
     <>
       {empty && <Onboarding />}
@@ -42,7 +45,7 @@ export function Dashboard({ d, slots, extra }: { d: D; slots: DashWidget[]; extr
           </div>
         )}
       </div>
-      {editing != null && <CustomizeCards slots={slots} focus={editing} onClose={() => setEditing(null)} />}
+      {editing != null && <CustomizeCards slots={raw} plans={plans} focus={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -51,8 +54,8 @@ export function Dashboard({ d, slots, extra }: { d: D; slots: DashWidget[]; extr
 
 type Tools = { onCustomize: () => void };
 
-function Slot({ w, d, extra, onCustomize }: { w: DashWidget; d: D; extra: Partial<Insights> } & Tools) {
-  switch (w) {
+function Slot({ value, d, extra, onCustomize }: { value: string; d: D; extra: Partial<Insights> } & Tools) {
+  switch (widgetOf(value)) {
     case "divisao":
       return <Divisao d={d} onCustomize={onCustomize} />;
     case "moradia":
@@ -63,8 +66,12 @@ function Slot({ w, d, extra, onCustomize }: { w: DashWidget; d: D; extra: Partia
       return extra.proximos ? <Proximos v={extra.proximos} onCustomize={onCustomize} /> : null;
     case "assinaturas":
       return extra.assinaturas ? <Assinaturas v={extra.assinaturas} onCustomize={onCustomize} /> : null;
-    case "reserva":
+    case "reserva": {
+      // planejamento escolhido; se ele não existe mais, fica a reserva geral
+      const plan = extra.planos?.[planOf(value) ?? ""];
+      if (plan) return <ReservaPlano p={plan} onCustomize={onCustomize} />;
       return extra.reserva ? <Reserva v={extra.reserva} onCustomize={onCustomize} /> : null;
+    }
     default:
       return null;
   }
@@ -82,11 +89,18 @@ function CardTitle({ title, sub, onCustomize }: { title: string; sub?: ReactNode
   );
 }
 
-function CustomizeCards({ slots, focus, onClose }: { slots: DashWidget[]; focus: number; onClose: () => void }) {
+function CustomizeCards({ slots, plans, focus, onClose }: { slots: string[]; plans: PlanOpt[]; focus: number; onClose: () => void }) {
   const { viewerId, mutate } = useApp();
-  const [v, setV] = useState<DashWidget[]>(slots);
+  // plano que não existe mais volta para a reserva geral
+  const [v, setV] = useState<string[]>(() => slots.map((x) => (planOf(x) && !plans.some((p) => p.id === planOf(x)) ? "reserva" : x)));
   const [busy, setBusy] = useState(false);
   const names = ["Espaço 1 · ao lado de Contas a pagar", "Espaço 2 · ao lado de Cartões"];
+  // o que o card Reserva pode mostrar: a reserva geral e cada planejamento
+  const reserveOpts = [
+    { value: "reserva", label: "Reserva geral", hint: "Tudo o que foi guardado e a meta do grupo." },
+    ...plans.map((p) => ({ value: reservePlanSlot(p.id), label: p.name, hint: `Planejamento · ${monthLabel(p.targetMonth)}` })),
+  ];
+  const set = (i: number, x: string) => setV((cur) => cur.map((y, k) => (k === i ? x : y)));
 
   async function save() {
     setBusy(true);
@@ -115,30 +129,61 @@ function CustomizeCards({ slots, focus, onClose }: { slots: DashWidget[]; focus:
     >
       <div className="modal-body">
         <p className="label">Escolha o que aparece nos dois espaços. A escolha vale só para você.</p>
-        {[0, 1].map((i) => (
-          <fieldset key={i} className="slot-pick">
-            <legend>{names[i]}</legend>
-            {DASH_WIDGETS.map((w) => {
-              const taken = w !== "oculto" && v[1 - i] === w;
-              return (
-                <label key={w} className={`slot-opt ${v[i] === w ? "on" : ""} ${taken ? "taken" : ""}`}>
-                  <input
-                    type="radio"
-                    name={`slot-${i}`}
-                    checked={v[i] === w}
-                    disabled={taken}
-                    autoFocus={i === focus && v[i] === w}
-                    onChange={() => setV((cur) => cur.map((x, k) => (k === i ? w : x)))}
-                  />
-                  <span>
-                    <b>{WIDGET_INFO[w].label}</b>
-                    <small>{taken ? "Já está no outro espaço" : WIDGET_INFO[w].hint}</small>
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
-        ))}
+        {[0, 1].map((i) => {
+          const cur = widgetOf(v[i]);
+          const other = v[1 - i];
+          // a Reserva só fica indisponível quando não sobra nenhuma opção dela para este espaço
+          const freeReserve = reserveOpts.filter((o) => o.value !== other);
+          return (
+            <fieldset key={i} className="slot-pick">
+              <legend>{names[i]}</legend>
+              {DASH_WIDGETS.map((w) => {
+                const taken = w === "reserva" ? freeReserve.length === 0 : w !== "oculto" && widgetOf(other) === w;
+                const on = cur === w;
+                return (
+                  <div key={w} className="slot-opt-wrap">
+                    <label className={`slot-opt ${on ? "on" : ""} ${taken ? "taken" : ""}`}>
+                      <input
+                        type="radio"
+                        name={`slot-${i}`}
+                        checked={on}
+                        disabled={taken}
+                        autoFocus={i === focus && on}
+                        onChange={() => set(i, w === "reserva" ? freeReserve[0].value : w)}
+                      />
+                      <span>
+                        <b>{WIDGET_INFO[w].label}</b>
+                        <small>{taken ? "Já está no outro espaço" : WIDGET_INFO[w].hint}</small>
+                      </span>
+                    </label>
+                    {w === "reserva" && on && (
+                      <div className="slot-sub" role="radiogroup" aria-label="O que o card Reserva mostra">
+                        <span className="slot-sub-title">Mostrar no card</span>
+                        {reserveOpts.map((o) => {
+                          const busyElsewhere = o.value === other;
+                          return (
+                            <label key={o.value} className={`slot-opt sub ${v[i] === o.value ? "on" : ""} ${busyElsewhere ? "taken" : ""}`}>
+                              <input type="radio" name={`slot-${i}-reserva`} checked={v[i] === o.value} disabled={busyElsewhere} onChange={() => set(i, o.value)} />
+                              <span>
+                                <b>{o.label}</b>
+                                <small>{busyElsewhere ? "Já está no outro espaço" : o.hint}</small>
+                              </span>
+                            </label>
+                          );
+                        })}
+                        {plans.length === 0 && (
+                          <small className="slot-sub-empty">
+                            Crie um <Link href="/planejamento/novo">planejamento</Link> para acompanhar aqui quanto falta para ele.
+                          </small>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </fieldset>
+          );
+        })}
       </div>
     </Modal>
   );
@@ -751,41 +796,100 @@ function Moradia({ d, onCustomize }: { d: D } & Tools) {
 
 // ------------------------------------------------------------------ Gastos por categoria
 
-const BUCKET_LABEL: Record<string, string> = { ...CATEGORY_LABEL, CARTAO: "Cartões", DIA: "Dia a dia" };
-
 function Categorias({ v, onCustomize }: { v: Insights["categorias"] } & Tools) {
+  const [hover, setHover] = useState<string | null>(null);
   const max = Math.max(1, ...v.items.map((i) => i.amount));
+  const share = (n: number) => {
+    const p = Math.round((n / Math.max(1, v.total)) * 100);
+    return p < 1 ? "<1%" : pct(p);
+  };
   return (
     <section className="panel card">
-      <CardTitle title="Gastos por categoria" onCustomize={onCustomize} />
-      <div className="label" style={{ marginTop: 18 }}>
-        Seu custo no mês
-      </div>
-      <div style={{ marginTop: 2 }}>
-        <Amount cents={v.total} size="md" />
+      <CardTitle title="Gastos por categoria" sub={<span className="sub">· sua parte no cartão</span>} onCustomize={onCustomize} />
+      <div className="catd-head">
+        <div>
+          <div className="label">Compras do mês</div>
+          <div style={{ marginTop: 2 }}>
+            <Amount cents={v.total} size="md" />
+          </div>
+          {v.items.length > 0 && (
+            <div className="label" style={{ marginTop: 4 }}>
+              {v.items.length} {v.items.length === 1 ? "categoria" : "categorias"} · mais em {PURCHASE_CATEGORY_LABEL[v.items[0].key].toLowerCase()}
+            </div>
+          )}
+        </div>
+        {v.items.length > 0 && <CategoryDonut items={v.items} total={v.total} hover={hover} onHover={setHover} />}
       </div>
       <div className="card-scroll">
-      {v.items.length === 0 ? (
-        <div className="empty">Nenhum gasto neste mês.</div>
-      ) : (
-        <div className="hbars">
-          {v.items.map((it, k) => (
-            <div className="hbar" key={it.key}>
-              <div className="hbar-head">
-                <span>{BUCKET_LABEL[it.key] ?? it.key}</span>
-                <span className="money">
-                  {brl(it.amount)} <small>· {pct(Math.round((it.amount / Math.max(1, v.total)) * 100))}</small>
+        {v.items.length === 0 ? (
+          <div className="empty">Nenhuma compra no cartão neste mês.</div>
+        ) : (
+          <ul className="catd-list" aria-label="Gasto por categoria">
+            {v.items.map((it) => (
+              <li
+                key={it.key}
+                className={hover && hover !== it.key ? "dim" : ""}
+                onMouseEnter={() => setHover(it.key)}
+                onMouseLeave={() => setHover(null)}
+                style={{ ["--c" as string]: PURCHASE_CATEGORY_COLOR[it.key] }}
+              >
+                <span className="catd-ico" aria-hidden>
+                  <Icon name={PURCHASE_CATEGORY_ICON[it.key]} />
                 </span>
-              </div>
-              <div className="hbar-track">
-                <div style={{ width: `${(it.amount / max) * 100}%`, opacity: k === 0 ? 1 : 0.55 }} />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                <span className="catd-name">{PURCHASE_CATEGORY_LABEL[it.key]}</span>
+                <span className="money catd-val">
+                  {brl(it.amount)} <small>{share(it.amount)}</small>
+                </span>
+                <span className="catd-track">
+                  <span style={{ width: `${(it.amount / max) * 100}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+      <Link className="btn" href="/categorias" style={{ marginTop: 14, flex: "none" }}>
+        Ver compras por categoria
+      </Link>
     </section>
+  );
+}
+
+/** Rosca com uma fatia por categoria, cada uma na cor dela, com um respiro entre as fatias. */
+function CategoryDonut({ items, total, hover, onHover }: { items: Insights["categorias"]["items"]; total: number; hover: string | null; onHover: (k: string | null) => void }) {
+  const r = 34;
+  const len = 2 * Math.PI * r;
+  const gap = items.length > 1 ? 2 : 0;
+  let at = 0;
+  return (
+    <svg className="catd-donut" viewBox="0 0 88 88" width="88" height="88" role="img" aria-label="Divisão do gasto por categoria">
+      <circle cx="44" cy="44" r={r} fill="none" stroke="var(--panel-3)" strokeWidth="12" />
+      {items.map((it) => {
+        const seg = (it.amount / Math.max(1, total)) * len;
+        const dash = Math.max(0.8, seg - gap);
+        const el = (
+          <circle
+            key={it.key}
+            cx="44"
+            cy="44"
+            r={r}
+            fill="none"
+            stroke={PURCHASE_CATEGORY_COLOR[it.key]}
+            strokeWidth={hover === it.key ? 14 : 12}
+            strokeDasharray={`${dash} ${len - dash}`}
+            strokeDashoffset={-at}
+            transform="rotate(-90 44 44)"
+            opacity={hover && hover !== it.key ? 0.3 : 1}
+            onMouseEnter={() => onHover(it.key)}
+            onMouseLeave={() => onHover(null)}
+          >
+            <title>{`${PURCHASE_CATEGORY_LABEL[it.key]}: ${brl(it.amount)}`}</title>
+          </circle>
+        );
+        at += seg;
+        return el;
+      })}
+    </svg>
   );
 }
 
@@ -939,6 +1043,72 @@ function Reserva({ v, onCustomize }: { v: Insights["reserva"] } & Tools) {
       </div>
       <Link className="btn" href="/reserva" style={{ marginTop: 14, flex: "none" }}>
         Abrir reserva
+      </Link>
+    </section>
+  );
+}
+
+/** Card Reserva mostrando um planejamento: quanto deve haver no mês do plano e a caixinha dele. */
+function ReservaPlano({ p, onCustomize }: { p: PlanGlance } & Tools) {
+  const has = p.cost != null && p.cost > 0;
+  const ok = has && p.total >= p.cost!;
+  const box = p.box;
+  const prog = box && box.goal > 0 ? Math.min(100, Math.max(0, (box.balance / box.goal) * 100)) : 0;
+  return (
+    <section className="panel card">
+      <CardTitle title="Reserva" sub={<span className="sub">· planejamento</span>} onCustomize={onCustomize} />
+      <div className="illus" style={{ top: 18, right: 22 }}>
+        <WalletArt size={92} />
+      </div>
+      <div className="plan-glance-name">
+        <b>{p.name}</b>
+        <span className="label">{monthLabel(p.targetMonth)}</span>
+      </div>
+      <div className="label" style={{ marginTop: 12 }}>
+        Em {MONTHS[p.targetMonth % 12].toLowerCase()} {p.plural ? "vocês devem" : "você deve"} ter
+      </div>
+      <div style={{ marginTop: 2, color: p.total < 0 ? "var(--red)" : undefined }}>
+        <Amount cents={p.total} size="md" />
+      </div>
+      <div className="check-line">
+        {has ? (
+          ok ? (
+            <>
+              <Icon name="check" strokeWidth={2.4} />
+              <b>Cabe: sobram {brl(p.total - p.cost!)}</b>
+            </>
+          ) : (
+            <span className="muted">
+              faltam <b style={{ color: "var(--red)" }}>{brl(p.cost! - p.total)}</b> para os {brl(p.cost!)}
+              {p.fitMonth != null ? ` · cabe em ${monthShortLabel(p.fitMonth)}` : ""}
+            </span>
+          )
+        ) : (
+          <span className="muted">Custo ainda não definido</span>
+        )}
+      </div>
+      <div className="card-scroll">
+        {box ? (
+          <>
+            <div className="list-title">Caixinha {box.name}</div>
+            <div className="gauge" style={{ marginTop: 8 }}>
+              <div className="gauge-track">
+                <div className="gauge-fill" style={{ width: `${prog}%` }} />
+              </div>
+            </div>
+            <div className="gauge-scale">
+              <span>
+                {brl(box.balance)} guardados{box.goal > 0 ? ` · ${pct(Math.round(prog))}` : ""}
+              </span>
+              <span>{box.goal > 0 ? brl(box.goal) : "sem meta"}</span>
+            </div>
+          </>
+        ) : (
+          <div className="empty">Sem caixinha ligada. Crie uma no planejamento para acompanhar o que já foi guardado.</div>
+        )}
+      </div>
+      <Link className="btn" href={`/planejamento/${p.id}`} style={{ marginTop: 14, flex: "none" }}>
+        Abrir planejamento
       </Link>
     </section>
   );

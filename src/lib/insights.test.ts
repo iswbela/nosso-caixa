@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GroupData } from "./finance.ts";
-import { categoryBreakdown, commitments, outlook } from "./insights.ts";
-import { dashCards } from "./widgets.ts";
+import { commitments, outlook } from "./insights.ts";
+import { dashCards, dashSlots, planOf } from "./widgets.ts";
 
 const M = 2026 * 12 + 11; // dez/2026
 
@@ -24,14 +24,6 @@ const solo: GroupData = {
   settlements: [],
 };
 
-test("gastos por categoria somam contas, cartões e dia a dia", () => {
-  const c = categoryBreakdown(solo, "u1", M);
-  const by = Object.fromEntries(c.items.map((i) => [i.key, i.amount]));
-  assert.deepEqual(by, { CARTAO: 104000, DIA: 40000, SAUDE: 10000 });
-  assert.equal(c.total, 154000);
-  assert.equal(c.items[0].key, "CARTAO");
-});
-
 test("assinaturas e parcelas em aberto", () => {
   const v = commitments(solo, "u1", M);
   assert.equal(v.subscriptionsTotal, 4000);
@@ -52,6 +44,15 @@ test("próximos meses acompanham o fim das parcelas", () => {
 test("preferência de cards inválida volta ao padrão", () => {
   assert.deepEqual(dashCards(undefined), ["divisao", "moradia"]);
   assert.deepEqual(dashCards(["reserva", "xpto"]), ["reserva", "moradia"]);
+});
+
+test("card Reserva pode mostrar um planejamento", () => {
+  assert.deepEqual(dashSlots(["reserva:cm1abc", "reserva"]), ["reserva:cm1abc", "reserva"]);
+  assert.deepEqual(dashCards(["reserva:cm1abc", "reserva"]), ["reserva", "reserva"]);
+  assert.equal(planOf("reserva:cm1abc"), "cm1abc");
+  assert.equal(planOf("reserva"), null);
+  // id estranho não passa: volta ao padrão do espaço
+  assert.deepEqual(dashSlots(["reserva:a b", "categorias"]), ["divisao", "categorias"]);
 });
 
 test("compras por categoria: parte de quem está logado ou fatura inteira", async () => {

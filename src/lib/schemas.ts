@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DASH_WIDGETS } from "./widgets.ts";
+import { DASH_WIDGETS, RESERVE_PLAN_RE } from "./widgets.ts";
 import { CARD_NETWORKS, isDesignKey } from "./card-designs.ts";
 import { PLAN_KINDS } from "./plan.ts";
 import { CURRENCIES } from "./fx.ts";
@@ -48,7 +48,7 @@ export const memberUpdateSchema = z.object({
   /** mês a partir do qual contar entradas e despesas; null volta ao automático */
   trackingStart: z.number().int().min(2000 * 12).max(2100 * 12).nullable().optional(),
   dashboardCards: z
-    .array(z.enum(DASH_WIDGETS))
+    .array(z.union([z.enum(DASH_WIDGETS), z.string().regex(RESERVE_PLAN_RE)]))
     .length(2)
     .refine(([a, b]) => a === "oculto" || a !== b, "Escolha cards diferentes para os dois espaços")
     .optional(),
