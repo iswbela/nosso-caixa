@@ -49,12 +49,29 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
     })
     .sort((a, b) => b.day.localeCompare(a.day));
 
+  // o que destas compras já cai no mês seguinte: parcelas que continuam e assinaturas ativas
+  const started = new Map(data.purchases.filter((p) => p.firstMonth <= m).map((p) => [p.id, p]));
+  const nextOf = (view: "mine" | "invoice") => {
+    const out = { installments: 0, installmentCount: 0, subscriptions: 0 };
+    for (const r of purchasesByCategory(data, ctx.user.id, m + 1, ruleList, view).rows) {
+      const p = started.get(r.id);
+      if (!p) continue;
+      if (p.recurring) out.subscriptions += r.amount;
+      else {
+        out.installments += r.amount;
+        out.installmentCount += 1;
+      }
+    }
+    return out;
+  };
+
   return (
     <CategoriesView
       month={m}
       months={months}
       purchases={purchases}
       rules={rules.map((r) => ({ id: r.id, keyword: r.keyword, category: r.category }))}
+      next={{ mine: nextOf("mine"), invoice: nextOf("invoice") }}
     />
   );
 }
