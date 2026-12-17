@@ -180,22 +180,40 @@ function hit(text: string, keyword: string) {
 export interface CategoryRuleIn {
   keyword: string;
   category: string;
+  /** subcategoria do grupo que a palavra-chave também dá (dentro de `category`) */
+  subcategoryId?: string | null;
+}
+
+/** Categoria e subcategoria que as regras dão para a descrição (sem olhar a escolha feita na compra). */
+export function ruleMatch(description: string, rules: CategoryRuleIn[] = [], recurring = false): { category: PurchaseCategory; subcategoryId: string | null } {
+  const text = normalize(description);
+  // regras do grupo: a palavra mais comprida vence ("araujo loja" antes de "araujo")
+  const own = [...rules].sort((a, b) => normalize(b.keyword).length - normalize(a.keyword).length);
+  for (const r of own) if (isPurchaseCategory(r.category) && hit(text, r.keyword)) return { category: r.category, subcategoryId: r.subcategoryId ?? null };
+  for (const [k, c] of BUILTIN_RULES) if (hit(text, k)) return { category: c, subcategoryId: null };
+  return { category: recurring ? "ASSINATURAS" : "OUTROS", subcategoryId: null };
 }
 
 /** Categoria que as regras dão para a descrição (sem olhar a escolha feita na compra). */
 export function ruleCategory(description: string, rules: CategoryRuleIn[] = [], recurring = false): PurchaseCategory {
-  const text = normalize(description);
-  // regras do grupo: a palavra mais comprida vence ("araujo loja" antes de "araujo")
-  const own = [...rules].sort((a, b) => normalize(b.keyword).length - normalize(a.keyword).length);
-  for (const r of own) if (isPurchaseCategory(r.category) && hit(text, r.keyword)) return r.category;
-  for (const [k, c] of BUILTIN_RULES) if (hit(text, k)) return c;
-  return recurring ? "ASSINATURAS" : "OUTROS";
+  return ruleMatch(description, rules, recurring).category;
 }
 
+type Categorizable = { description: string; category?: string | null; subcategoryId?: string | null; recurring?: boolean };
+
 /** Categoria final da compra: a escolhida para ela ou a das regras. */
-export function categoryOf(p: { description: string; category?: string | null; recurring?: boolean }, rules: CategoryRuleIn[] = []): PurchaseCategory {
+export function categoryOf(p: Categorizable, rules: CategoryRuleIn[] = []): PurchaseCategory {
   if (isPurchaseCategory(p.category)) return p.category;
   return ruleCategory(p.description, rules, p.recurring ?? false);
+}
+
+/**
+ * Subcategoria final da compra: a escolhida junto com a categoria dela ou a da palavra-chave do grupo.
+ * Uma categoria escolhida só para a compra vence a palavra-chave inteira, subcategoria incluída.
+ */
+export function subcategoryOf(p: Categorizable, rules: CategoryRuleIn[] = []): string | null {
+  if (isPurchaseCategory(p.category)) return p.subcategoryId ?? null;
+  return ruleMatch(p.description, rules, p.recurring ?? false).subcategoryId;
 }
 
 /**

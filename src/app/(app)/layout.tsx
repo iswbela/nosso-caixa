@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 }
 
 async function AppShell({ ctx, children }: { ctx: AppContext; children: React.ReactNode }) {
-  const [members, cards, contacts, first] = await Promise.all([
+  const [members, cards, contacts, subcategories, first] = await Promise.all([
     prisma.membership.findMany({
       where: { groupId: ctx.groupId },
       include: { user: { select: { name: true } } },
@@ -33,6 +33,7 @@ async function AppShell({ ctx, children }: { ctx: AppContext; children: React.Re
     }),
     prisma.card.findMany({ where: { groupId: ctx.groupId, archived: false }, orderBy: { createdAt: "asc" } }),
     prisma.contact.findMany({ where: { groupId: ctx.groupId }, orderBy: { name: "asc" }, select: { id: true, name: true, defaultPercent: true, photo: true } }),
+    prisma.subcategory.findMany({ where: { groupId: ctx.groupId }, orderBy: { name: "asc" }, select: { id: true, category: true, name: true } }),
     firstMonth(ctx.groupId, ctx.user.id),
   ]);
   const people = members.map((m) => ({ userId: m.userId, name: m.user.name, color: m.color, role: m.role }));
@@ -54,7 +55,7 @@ async function AppShell({ ctx, children }: { ctx: AppContext; children: React.Re
   const group = { id: ctx.groupId, name: ctx.groups.find((g) => g.id === ctx.groupId)?.name ?? "" };
 
   return (
-    <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} startMonth={startMonthOf(cards, ctx.user.id)} firstMonth={first} initialChatbot={chatbot} initialTabs={tabs}>
+    <AppProvider viewerId={ctx.user.id} isOwner={ctx.membership.role === "OWNER"} people={people} cards={cardList} contacts={contacts} subcategories={subcategories} startMonth={startMonthOf(cards, ctx.user.id)} firstMonth={first} initialChatbot={chatbot} initialTabs={tabs}>
       <div className="shell">
         <Sidebar user={user} group={group} groups={ctx.groups} />
         <main className="main">

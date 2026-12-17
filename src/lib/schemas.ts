@@ -130,6 +130,8 @@ export const purchaseSchema = z.object({
   purchasedAt: isoDay.transform(dayToDate).optional(),
   /** categoria escolhida só para esta compra; null volta para a das palavras-chave */
   category: z.enum(PURCHASE_CATEGORIES).nullable().optional(),
+  /** subcategoria do grupo escolhida para esta compra; quando vem, a categoria passa a ser a dela */
+  subcategoryId: z.string().min(1).nullable().optional(),
 });
 
 /** Palavra-chave do grupo: compras com ela na descrição caem na categoria. */
@@ -140,7 +142,12 @@ export const categoryRuleSchema = z.object({
     .refine((v) => v.length >= 2, "Escreva ao menos 2 letras")
     .refine((v) => v.length <= 60, "Palavra-chave longa demais"),
   category: z.enum(PURCHASE_CATEGORIES),
+  /** subcategoria do grupo dentro de `category` (opcional) */
+  subcategoryId: z.string().min(1).nullable().optional(),
 });
+
+/** Subcategoria criada pelo grupo dentro de uma categoria das compras. */
+export const subcategorySchema = z.object({ category: z.enum(PURCHASE_CATEGORIES), name: text(40) });
 
 export const contactSchema = z.object({
   name: text(60),

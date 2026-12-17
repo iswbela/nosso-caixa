@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { categoryOf, ruleCategory, suggestKeyword } from "./categories.ts";
+import { categoryOf, ruleCategory, ruleMatch, subcategoryOf, suggestKeyword } from "./categories.ts";
 
 test("compras da fatura caem nas categorias pelas palavras-chave", () => {
   const cases: [string, string][] = [
@@ -62,4 +62,15 @@ test("sugestão de palavra-chave tira prefixo, código e números", () => {
   assert.equal(suggestKeyword("Cea Bhb 617 Ecpc"), "cea bhb");
   assert.equal(suggestKeyword("Pay2all Instituicao de Pagamento Ltda."), "pay2all instituicao");
   assert.equal(suggestKeyword("IOF de Compra Internacional"), "iof");
+});
+
+test("subcategoria vem da escolha na compra ou da palavra-chave do grupo", () => {
+  const rules = [{ keyword: "estapar", category: "CARRO", subcategoryId: "est" }];
+  assert.deepEqual(ruleMatch("Estapar Shopping", rules), { category: "CARRO", subcategoryId: "est" });
+  // palavra-chave que já vem com o app não tem subcategoria
+  assert.deepEqual(ruleMatch("Estacionamento Centro", rules), { category: "CARRO", subcategoryId: null });
+  assert.equal(subcategoryOf({ description: "Estapar Shopping" }, rules), "est");
+  assert.equal(subcategoryOf({ description: "Multiplan", category: "CARRO", subcategoryId: "shop" }, rules), "shop");
+  // categoria escolhida na compra vence a palavra-chave inteira, subcategoria incluída
+  assert.equal(subcategoryOf({ description: "Estapar Shopping", category: "LAZER" }, rules), null);
 });

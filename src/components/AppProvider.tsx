@@ -30,12 +30,20 @@ export interface ContactLite {
   photo: string | null;
 }
 
+/** Subcategoria criada pelo grupo dentro de uma categoria das compras (ex.: Carro e gasolina › Estacionamento). */
+export interface SubcategoryOpt {
+  id: string;
+  category: string;
+  name: string;
+}
+
 interface Ctx {
   viewerId: string;
   isOwner: boolean;
   people: PersonLite[];
   cards: CardLite[];
   contacts: ContactLite[];
+  subcategories: SubcategoryOpt[];
   month: number;
   /** Mês em que as telas abrem: o da fatura aberta hoje. */
   startMonth: number;
@@ -74,6 +82,7 @@ export function AppProvider({
   people,
   cards,
   contacts,
+  subcategories,
   startMonth,
   firstMonth,
   initialChatbot,
@@ -85,6 +94,7 @@ export function AppProvider({
   people: PersonLite[];
   cards: CardLite[];
   contacts: ContactLite[];
+  subcategories: SubcategoryOpt[];
   startMonth: number;
   firstMonth: number | null;
   initialChatbot: boolean;
@@ -153,6 +163,7 @@ export function AppProvider({
       people,
       cards,
       contacts,
+      subcategories,
       month,
       startMonth,
       firstMonth,
@@ -169,7 +180,7 @@ export function AppProvider({
       tabs,
       setTabs,
     }),
-    [viewerId, isOwner, people, cards, contacts, month, startMonth, firstMonth, setMonth, toast, mutate, rev, menuOpen, chatbot, setChatbot, tabs, setTabs],
+    [viewerId, isOwner, people, cards, contacts, subcategories, month, startMonth, firstMonth, setMonth, toast, mutate, rev, menuOpen, chatbot, setChatbot, tabs, setTabs],
   );
 
   return (

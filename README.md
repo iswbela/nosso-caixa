@@ -25,6 +25,9 @@ divididas entre os membros e o sistema calcula quem devolve quanto para quem.
   "PayPal" e "IOF" são Jogos, "Enjoei" é Roupas). Ao mudar a categoria de uma compra dá para levar as
   parecidas junto, criando uma palavra-chave do grupo. A tela mostra a sua parte ou a fatura inteira por
   categoria e o histórico dos últimos meses.
+- **Subcategorias**: cada grupo detalha as categorias do seu jeito (ex.: Carro e gasolina › Estacionamento de
+  shopping). A subcategoria é escolhida na gaveta da compra, onde também pode ser criada, e vale para as parecidas
+  junto com a palavra-chave. A tela de Categorias e o card do painel mostram quanto foi em cada uma.
 - **Lançar pelo chat**: botão flutuante em todas as telas. Frases livres, em qualquer ordem:
   `mcdonalds 47 hoje`, `ontem uber 23,90`, `tênis 600 em 3x terça`. Citar uma pessoa cadastrada
   divide o gasto com ela: `mcdonalds 47 hj maria clara` (use `100%` ou `metade` para mudar a divisão).

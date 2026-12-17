@@ -67,9 +67,31 @@ test("compras por categoria: parte de quem está logado ou fatura inteira", asyn
   };
   const r = purchasesByCategory(g, "u1", M, [{ keyword: "paypal", category: "LAZER" }], "invoice");
   assert.deepEqual(r.items, [
-    { key: "EMERGENCIA", amount: 4000 },
-    { key: "FARMACIA", amount: 3000 },
-    { key: "LAZER", amount: 500 },
+    { key: "EMERGENCIA", amount: 4000, subs: [] },
+    { key: "FARMACIA", amount: 3000, subs: [] },
+    { key: "LAZER", amount: 500, subs: [] },
   ]);
   assert.equal(r.total, 7500);
+});
+
+test("compras por categoria trazem o detalhe das subcategorias", async () => {
+  const { purchasesByCategory } = await import("./insights.ts");
+  const card = solo.cards[0].id;
+  const g = {
+    ...solo,
+    purchases: [
+      // palavra-chave do grupo com subcategoria
+      { id: "p1", cardId: card, description: "Estapar Shopping Del Rey", amount: 1500, installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false },
+      // escolhida só para a compra
+      { id: "p2", cardId: card, description: "Multiplan Diamond", amount: 2000, installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false, category: "CARRO", subcategoryId: "est" },
+      // mesma categoria, sem subcategoria
+      { id: "p3", cardId: card, description: "Posto Ipiranga", amount: 20000, installments: 1, firstMonth: M, recurring: false, endMonth: null, shared: false },
+    ],
+  };
+  const r = purchasesByCategory(g, "u1", M, [{ keyword: "estapar", category: "CARRO", subcategoryId: "est" }], "mine");
+  assert.deepEqual(r.items, [{ key: "CARRO", amount: 23500, subs: [{ id: "est", amount: 3500 }] }]);
+  assert.deepEqual(
+    r.rows.map((x) => x.subcategoryId),
+    ["est", "est", null],
+  );
 });
