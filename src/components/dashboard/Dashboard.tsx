@@ -797,6 +797,8 @@ function Moradia({ d, onCustomize }: { d: D } & Tools) {
 // ------------------------------------------------------------------ Gastos por categoria
 
 function Categorias({ v, onCustomize }: { v: Insights["categorias"] } & Tools) {
+  const { subcategories } = useApp();
+  const subName = (id: string) => subcategories.find((x) => x.id === id)?.name;
   const [hover, setHover] = useState<string | null>(null);
   const max = Math.max(1, ...v.items.map((i) => i.amount));
   const share = (n: number) => {
@@ -843,6 +845,18 @@ function Categorias({ v, onCustomize }: { v: Insights["categorias"] } & Tools) {
                 <span className="catd-track">
                   <span style={{ width: `${(it.amount / max) * 100}%` }} />
                 </span>
+                {it.subs.some((x) => subName(x.id)) && (
+                  <span className="catd-subs">
+                    {it.subs
+                      .filter((x) => subName(x.id))
+                      .map((x) => (
+                        <span key={x.id}>
+                          <span>{subName(x.id)}</span>
+                          <span className="money">{brl(x.amount)}</span>
+                        </span>
+                      ))}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

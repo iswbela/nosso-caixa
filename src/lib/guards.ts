@@ -99,6 +99,38 @@ export function purchaseColumns<T extends ShareInput>(d: T): Omit<T, keyof Share
   return rest;
 }
 
+/** Impede duas subcategorias com o mesmo nome na mesma categoria. */
+export async function assertUniqueSubcategory(groupId: string, category: string, name: string, exceptId?: string) {
+  const same = await prisma.subcategory.findFirst({
+    where: { groupId, category, name: { equals: name, mode: "insensitive" }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+  });
+  if (same) throw new HttpError(400, `Já existe a subcategoria ${same.name} nessa categoria`);
+}
+
+export async function assertSubcategory(groupId: string, id: string) {
+  const s = await prisma.subcategory.findFirst({ where: { id, groupId } });
+  if (!s) throw new HttpError(404, "Subcategoria não encontrada");
+  return s;
+}
+
+/**
+ * Categoria e subcategoria escolhidas para uma compra, já conferidas. Com subcategoria, a categoria é a dela.
+ * Trocar a categoria sem mandar subcategoria tira a que estava (ela pertence à categoria antiga).
+ */
+export async function subcategoryFields(
+  groupId: string,
+  d: { category?: string | null; subcategoryId?: string | null },
+  current?: { category: string | null },
+): Promise<{ category?: string | null; subcategoryId?: string | null }> {
+  if (d.subcategoryId) {
+    const sub = await assertSubcategory(groupId, d.subcategoryId);
+    return { category: sub.category, subcategoryId: sub.id };
+  }
+  if (d.subcategoryId === null) return { subcategoryId: null };
+  if (d.category !== undefined && d.category !== current?.category) return { subcategoryId: null };
+  return {};
+}
+
 export async function assertBox(groupId: string, boxId: string) {
   const b = await prisma.reserveBox.findFirst({ where: { id: boxId, groupId } });
   if (!b) throw new HttpError(404, "Caixinha não encontrada");

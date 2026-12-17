@@ -22,7 +22,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
           prisma.reserveMovement.findMany({ where: { groupId: ctx.groupId }, orderBy: { date: "desc" }, take: 3 }),
         ])
       : null,
-    slots.includes("categorias") ? prisma.categoryRule.findMany({ where: { groupId: ctx.groupId }, select: { keyword: true, category: true } }) : null,
+    slots.includes("categorias") ? prisma.categoryRule.findMany({ where: { groupId: ctx.groupId }, select: { keyword: true, category: true, subcategoryId: true } }) : null,
     Promise.all(planIds.map((id) => loadPlanGlance(ctx.groupId, ctx.user.id, id))),
     listPlans(ctx.groupId, ctx.user.id),
   ]);

@@ -1,6 +1,6 @@
 // Dados dos cards opcionais da visão geral. Regras puras (sem banco), valores em centavos.
 import { balance, installmentFor, memberPart, ownCost, shareFractions, type GroupData, type PurchaseIn } from "./finance.ts";
-import { categoryOf, type CategoryRuleIn, type PurchaseCategory } from "./categories.ts";
+import { categoryOf, subcategoryOf, type CategoryRuleIn, type PurchaseCategory } from "./categories.ts";
 import type { PlanGlance } from "./plan-data.ts";
 
 /** Parte de quem está logado em uma parcela/cobrança do cartão (ou null se não lhe diz respeito). */
@@ -23,7 +23,7 @@ export type CategoryView = "mine" | "invoice";
 
 export function purchasesByCategory(g: GroupData, viewerId: string, m: number, rules: CategoryRuleIn[], view: CategoryView) {
   const myFr = shareFractions(g, m).get(viewerId) ?? 0;
-  const rows: { id: string; category: PurchaseCategory; amount: number }[] = [];
+  const rows: { id: string; category: PurchaseCategory; subcategoryId: string | null; amount: number }[] = [];
   for (const p of g.purchases) {
     const inst = installmentFor(p, m);
     if (!inst) continue;
@@ -31,11 +31,21 @@ export function purchasesByCategory(g: GroupData, viewerId: string, m: number, r
     if (view === "mine") v = myPart(g, viewerId, p, inst.amount, myFr);
     else v = !p.offInvoice && g.cards.find((c) => c.id === p.cardId)?.ownerId === viewerId ? inst.amount : null;
     if (v == null || v <= 0) continue;
-    rows.push({ id: p.id, category: categoryOf(p, rules), amount: v });
+    rows.push({ id: p.id, category: categoryOf(p, rules), subcategoryId: subcategoryOf(p, rules), amount: v });
   }
   const by = new Map<PurchaseCategory, number>();
-  for (const r of rows) by.set(r.category, (by.get(r.category) ?? 0) + r.amount);
-  const items = [...by.entries()].map(([key, amount]) => ({ key, amount })).sort((a, b) => b.amount - a.amount);
+  const bySub = new Map<PurchaseCategory, Map<string, number>>();
+  for (const r of rows) {
+    by.set(r.category, (by.get(r.category) ?? 0) + r.amount);
+    if (!r.subcategoryId) continue;
+    const s = bySub.get(r.category) ?? new Map<string, number>();
+    s.set(r.subcategoryId, (s.get(r.subcategoryId) ?? 0) + r.amount);
+    bySub.set(r.category, s);
+  }
+  // `subs`: quanto de cada subcategoria há dentro da categoria (o resto não tem subcategoria)
+  const items = [...by.entries()]
+    .map(([key, amount]) => ({ key, amount, subs: [...(bySub.get(key) ?? [])].map(([id, v]) => ({ id, amount: v })).sort((a, b) => b.amount - a.amount) }))
+    .sort((a, b) => b.amount - a.amount);
   return { total: items.reduce((s, i) => s + i.amount, 0), items, rows };
 }
 
@@ -83,7 +93,7 @@ export function commitments(g: GroupData, viewerId: string, m: number) {
 
 export type Insights = {
   /** compras do cartão no mês, sua parte, por categoria */
-  categorias: { total: number; items: { key: PurchaseCategory; amount: number }[] };
+  categorias: { total: number; items: { key: PurchaseCategory; amount: number; subs: { id: string; amount: number }[] }[] };
   proximos: ReturnType<typeof outlook>;
   assinaturas: ReturnType<typeof commitments>;
   reserva: { total: number; goal: number; recent: { id: string; description: string; amount: number; date: string }[] };

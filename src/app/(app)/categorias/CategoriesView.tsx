@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { useApp } from "@/components/AppProvider";
+import { Fragment, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useApp, type SubcategoryOpt } from "@/components/AppProvider";
 import { Icon } from "@/components/Icons";
 import { Amount, Modal, SearchBox, Switch } from "@/components/ui";
 import {
@@ -19,9 +20,10 @@ import { categoryChanges, frequentPlaces, keywordSuggestions } from "@/lib/categ
 import { brl, pct } from "@/lib/money";
 import { monthLabel, monthShortLabel } from "@/lib/month";
 import { matchesQuery } from "@/lib/search";
+import { api } from "@/lib/client";
 
 type View = "mine" | "invoice";
-type Slice = { key: PurchaseCategory; amount: number };
+type Slice = { key: PurchaseCategory; amount: number; subs?: { id: string; amount: number }[] };
 type MonthRow = { month: number; mine: Slice[]; invoice: Slice[] };
 type Purchase = {
   id: string;
@@ -29,12 +31,15 @@ type Purchase = {
   day: string;
   installment: string;
   category: PurchaseCategory;
+  /** subcategoria final (escolhida ou da palavra-chave) */
+  sub: string | null;
   manual: string | null;
   auto: PurchaseCategory;
+  autoSub: string | null;
   mine: number;
   invoice: number;
 };
-type Rule = { id: string; keyword: string; category: string };
+type Rule = { id: string; keyword: string; category: string; subcategoryId: string | null };
 type Next = { installments: number; installmentCount: number; subscriptions: number };
 
 const label = (k: string) => (isPurchaseCategory(k) ? LABEL[k] : k);
@@ -75,9 +80,13 @@ export function CategoriesView({
   rules: Rule[];
   next: Record<View, Next>;
 }) {
-  const { setMonth, mutate } = useApp();
+  const { setMonth, mutate, subcategories } = useApp();
+  const subName = (id: string | null) => (id ? subcategories.find((x) => x.id === id)?.name : undefined);
+  /** "Carro e gasolina › Estacionamento" */
+  const fullLabel = (c: string, sub: string | null) => [label(c), subName(sub)].filter(Boolean).join(" › ");
   const [view, setView] = useState<View>("mine");
   const [sel, setSel] = useState<PurchaseCategory | null>(null);
+  const [selSub, setSelSub] = useState<string | null>(null);
   const [hover, setHover] = useState<PurchaseCategory | null>(null);
   const [hoverMonth, setHoverMonth] = useState<number | null>(null);
   const [query, setQuery] = useState("");
@@ -117,7 +126,14 @@ export function CategoriesView({
   const max = Math.max(1, ...slices.map((s) => s.amount));
   const active = hover ?? sel;
   const activeSlice = active ? slices.find((s) => s.key === active) : undefined;
-  const pick = (k: PurchaseCategory) => setSel(sel === k ? null : k);
+  const pick = (k: PurchaseCategory) => {
+    setSel(sel === k ? null : k);
+    setSelSub(null);
+  };
+  const pickSub = (k: PurchaseCategory, id: string) => {
+    setSel(k);
+    setSelSub(selSub === id ? null : id);
+  };
 
   // ---------------------------------------------------------------- histórico
   const order = new Map(ordered.map((s, i) => [s.key, i]));
@@ -133,10 +149,11 @@ export function CategoriesView({
 
   // ---------------------------------------------------------------- compras
   const list = live
-    .filter((p) => (!sel || p.category === sel) && matchesQuery(p.description, query))
+    .filter((p) => (!sel || p.category === sel) && (!selSub || p.sub === selSub) && matchesQuery(p.description, query))
     .sort((a, b) => (sort === "date" ? b.day.localeCompare(a.day) : value(b) - value(a)));
   const listTotal = list.reduce((s, p) => s + value(p), 0);
   const inList = ordered.filter((s) => live.some((p) => p.category === s.key)).map((s) => s.key);
+  const subsInList = sel ? [...new Set(live.filter((p) => p.category === sel && p.sub).map((p) => p.sub!))].filter((id) => subName(id)) : [];
   const toList = () => document.getElementById("ct-compras")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
@@ -267,9 +284,11 @@ export function CategoriesView({
                     const on = sel === s.key;
                     const before = prevBy.get(s.key);
                     const d = before ? Math.round(((s.amount - before) / before) * 100) : null;
+                    const subs = (s.subs ?? []).filter((x) => subName(x.id));
+                    const rest = s.amount - subs.reduce((t, x) => t + x.amount, 0);
                     return (
+                      <Fragment key={s.key}>
                       <tr
-                        key={s.key}
                         className={`${on ? "on" : ""}${hover === s.key ? " hover" : ""}${s.key === "OUTROS" ? " pinned" : ""}`}
                         onMouseEnter={() => setHover(s.key)}
                         onMouseLeave={() => setHover(null)}
@@ -293,6 +312,29 @@ export function CategoriesView({
                         )}
                         <td className="money ct-strong">{brl(s.amount)}</td>
                       </tr>
+                      {subs.map((x) => (
+                        <tr key={x.id} className={`ct-subrow${selSub === x.id ? " on" : ""}`}>
+                          <th scope="row">
+                            <button type="button" aria-pressed={selSub === x.id} onClick={() => pickSub(s.key, x.id)}>
+                              <span className="ct-name">{subName(x.id)}</span>
+                            </button>
+                          </th>
+                          <td className="money ct-muted">{share(x.amount, total)}</td>
+                          {prevRow && <td />}
+                          <td className="money">{brl(x.amount)}</td>
+                        </tr>
+                      ))}
+                      {subs.length > 0 && rest > 0 && (
+                        <tr className="ct-subrow rest">
+                          <th scope="row">
+                            <span className="ct-name">Sem subcategoria</span>
+                          </th>
+                          <td className="money ct-muted">{share(rest, total)}</td>
+                          {prevRow && <td />}
+                          <td className="money ct-muted">{brl(rest)}</td>
+                        </tr>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -418,7 +460,7 @@ export function CategoriesView({
       <section className="panel ct-card" id="ct-compras">
         <div className="ct-card-head ct-list-head">
           <div>
-            <h2>{sel ? `Compras em ${LABEL[sel]}` : "Compras do mês"}</h2>
+            <h2>{sel ? `Compras em ${fullLabel(sel, selSub)}` : "Compras do mês"}</h2>
             <span className="ct-hint money">
               {list.length} {list.length === 1 ? "compra" : "compras"} · {brl(listTotal)}
             </span>
@@ -446,6 +488,18 @@ export function CategoriesView({
             </button>
           ))}
         </div>
+        {sel && subsInList.length > 0 && (
+          <div className="ct-chips ct-subchips" role="group" aria-label={`Filtrar ${LABEL[sel]} por subcategoria`}>
+            <button type="button" className={!selSub ? "on" : ""} aria-pressed={!selSub} onClick={() => setSelSub(null)}>
+              Todas de {LABEL[sel]}
+            </button>
+            {subsInList.map((id) => (
+              <button key={id} type="button" className={selSub === id ? "on" : ""} aria-pressed={selSub === id} onClick={() => pickSub(sel, id)}>
+                {subName(id)}
+              </button>
+            ))}
+          </div>
+        )}
         {list.length === 0 ? (
           <div className="empty">Nenhuma compra encontrada.</div>
         ) : (
@@ -466,10 +520,12 @@ export function CategoriesView({
                     type="button"
                     className={`ct-chip${p.manual ? " manual" : ""}`}
                     onClick={() => setEditing(p)}
-                    aria-label={`Categoria de ${p.description}: ${LABEL[p.category]}. Alterar`}
+                    aria-label={`Categoria de ${p.description}: ${fullLabel(p.category, p.sub)}. Alterar`}
+                    title={fullLabel(p.category, p.sub)}
                   >
                     <i style={{ background: swatch(p.category) }} />
-                    {LABEL[p.category]}
+                    {/* com subcategoria, o chip mostra só ela: a cor já diz a categoria */}
+                    {subName(p.sub) ?? LABEL[p.category]}
                     <Icon name="down" />
                   </button>
                   <span className="money ct-item-v">{brl(value(p))}</span>
@@ -505,7 +561,7 @@ export function CategoriesView({
                     <code>{r.keyword}</code>
                     <Icon name="right" />
                     <span className="ct-grow ct-rule-c">
-                      <Icon name={icon(r.category)} /> {label(r.category)}
+                      <Icon name={icon(r.category)} /> {fullLabel(r.category, r.subcategoryId)}
                     </span>
                     <button
                       type="button"
@@ -577,6 +633,8 @@ export function CategoriesView({
         </div>
       </section>
 
+      <SubcategoriesCard />
+
       {editing && <CategorySheet purchase={editing} onClose={() => setEditing(null)} />}
     </div>
   );
@@ -643,25 +701,35 @@ function Donut({
   );
 }
 
-/** Gaveta "Categoria da compra": escolhe a categoria e, se quiser, cria a palavra-chave para as parecidas. */
+/** Gaveta "Categoria da compra": escolhe a categoria (e a subcategoria) e, se quiser, cria a palavra-chave para as parecidas. */
 function CategorySheet({ purchase, onClose }: { purchase: Purchase; onClose: () => void }) {
-  const { mutate } = useApp();
+  const { mutate, subcategories } = useApp();
   const [cat, setCat] = useState<PurchaseCategory>(purchase.category);
+  const [sub, setSub] = useState<string | null>(purchase.sub);
+  const [subLabel, setSubLabel] = useState(() => subcategories.find((x) => x.id === purchase.sub)?.name ?? "");
   const [similar, setSimilar] = useState(true);
   const [keyword, setKeyword] = useState(() => suggestKeyword(purchase.description));
   const [busy, setBusy] = useState(false);
   const k = normalize(keyword);
   const matches = similar && k.length >= 2 && ` ${normalize(purchase.description)} `.includes(` ${k}`);
 
+  function pickCat(c: PurchaseCategory) {
+    setCat(c);
+    // a subcategoria é de uma categoria só
+    if (c !== cat) setSub(null);
+  }
+
   async function save() {
     setBusy(true);
     let ok: boolean;
+    const name = sub && subLabel ? ` › ${subLabel}` : "";
     if (similar) {
-      ok = await mutate("POST", "/api/category-rules", { keyword, category: cat }, `Compras com “${k}” agora são ${LABEL[cat]}`);
+      ok = await mutate("POST", "/api/category-rules", { keyword, category: cat, subcategoryId: sub }, `Compras com “${k}” agora são ${LABEL[cat]}${name}`);
       // a escolha só desta compra sairia na frente da palavra-chave: volta para o automático
-      if (ok && purchase.manual) ok = await mutate("PATCH", `/api/purchases/${purchase.id}`, { category: null });
+      if (ok && purchase.manual) ok = await mutate("PATCH", `/api/purchases/${purchase.id}`, { category: null, subcategoryId: null });
     } else {
-      ok = await mutate("PATCH", `/api/purchases/${purchase.id}`, { category: cat === purchase.auto ? null : cat }, "Categoria atualizada");
+      const auto = cat === purchase.auto && sub === purchase.autoSub;
+      ok = await mutate("PATCH", `/api/purchases/${purchase.id}`, auto ? { category: null, subcategoryId: null } : { category: cat, subcategoryId: sub }, "Categoria atualizada");
     }
     setBusy(false);
     if (ok) onClose();
@@ -686,12 +754,20 @@ function CategorySheet({ purchase, onClose }: { purchase: Purchase; onClose: () 
         <div className="label">{purchase.description}</div>
         <div className="cat-pick" role="radiogroup" aria-label="Categoria">
           {PURCHASE_CATEGORIES.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={cat === c} className={cat === c ? "on" : ""} style={{ ["--c" as string]: COLOR[c] }} onClick={() => setCat(c)}>
+            <button key={c} type="button" role="radio" aria-checked={cat === c} className={cat === c ? "on" : ""} style={{ ["--c" as string]: COLOR[c] }} onClick={() => pickCat(c)}>
               <Icon name={ICON[c]} />
               {LABEL[c]}
             </button>
           ))}
         </div>
+        <SubcategoryPick
+          category={cat}
+          value={sub}
+          onChange={(id, n) => {
+            setSub(id);
+            setSubLabel(n ?? "");
+          }}
+        />
         <Switch
           checked={similar}
           onChange={setSimilar}
@@ -706,5 +782,188 @@ function CategorySheet({ purchase, onClose }: { purchase: Purchase; onClose: () 
         )}
       </div>
     </Modal>
+  );
+}
+
+/** Subcategorias da categoria escolhida, com a opção de criar uma ali mesmo. */
+function SubcategoryPick({ category, value, onChange }: { category: PurchaseCategory; value: string | null; onChange: (id: string | null, name?: string) => void }) {
+  const router = useRouter();
+  const { subcategories } = useApp();
+  // criadas agora: aparecem antes de a página recarregar a lista do grupo
+  const [created, setCreated] = useState<SubcategoryOpt[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const subs = [...subcategories, ...created.filter((c) => !subcategories.some((x) => x.id === c.id))]
+    .filter((x) => x.category === category)
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+
+  async function create() {
+    if (!name.trim()) return setError("Dê um nome à subcategoria");
+    setBusy(true);
+    setError(null);
+    try {
+      const s = await api<SubcategoryOpt>("POST", "/api/subcategories", { category, name: name.trim() });
+      setCreated((x) => [...x, s]);
+      onChange(s.id, s.name);
+      setAdding(false);
+      setName("");
+      router.refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="field">
+      <span>Subcategoria de {LABEL[category]} (opcional)</span>
+      <div className="subcat-pick" role="radiogroup" aria-label="Subcategoria">
+        <button type="button" role="radio" aria-checked={!value} className={!value ? "on" : ""} onClick={() => onChange(null)}>
+          Nenhuma
+        </button>
+        {subs.map((x) => (
+          <button key={x.id} type="button" role="radio" aria-checked={value === x.id} className={value === x.id ? "on" : ""} onClick={() => onChange(x.id, x.name)}>
+            {x.name}
+          </button>
+        ))}
+        {!adding && (
+          <button type="button" className="add" onClick={() => setAdding(true)}>
+            <Icon name="plus" /> Nova
+          </button>
+        )}
+      </div>
+      {adding && (
+        <div className="subcat-new">
+          <input
+            className="input"
+            autoFocus
+            value={name}
+            maxLength={40}
+            placeholder="Ex.: Estacionamento de shopping"
+            aria-label="Nome da nova subcategoria"
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                create();
+              }
+              if (e.key === "Escape") setAdding(false);
+            }}
+          />
+          <button type="button" className="btn sm" onClick={() => setAdding(false)} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="button" className="btn sm primary" onClick={create} disabled={busy}>
+            {busy ? "Criando…" : "Criar"}
+          </button>
+        </div>
+      )}
+      {error && <small className="cat-warn">{error}</small>}
+    </div>
+  );
+}
+
+/** Card "Subcategorias": as do grupo por categoria, para criar, renomear e excluir. */
+function SubcategoriesCard() {
+  const { subcategories, mutate } = useApp();
+  const [name, setName] = useState("");
+  const [parent, setParent] = useState<PurchaseCategory>("CARRO");
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setBusy(true);
+    if (await mutate("POST", "/api/subcategories", { category: parent, name: name.trim() }, "Subcategoria criada")) setName("");
+    setBusy(false);
+  }
+  async function rename() {
+    if (!editing?.name.trim()) return;
+    setBusy(true);
+    if (await mutate("PATCH", `/api/subcategories/${editing.id}`, { name: editing.name.trim() }, "Subcategoria renomeada")) setEditing(null);
+    setBusy(false);
+  }
+  async function remove(x: SubcategoryOpt) {
+    if (!confirm(`Excluir a subcategoria ${x.name}? As compras dela continuam em ${label(x.category)}.`)) return;
+    setBusy(true);
+    await mutate("DELETE", `/api/subcategories/${x.id}`, undefined, "Subcategoria excluída");
+    setBusy(false);
+  }
+
+  const groups = PURCHASE_CATEGORIES.map((c) => ({ c, subs: subcategories.filter((x) => x.category === c) })).filter((g) => g.subs.length > 0);
+
+  return (
+    <section className="panel ct-card">
+      <div>
+        <h2>Subcategorias</h2>
+        <p className="ct-hint">Detalhe uma categoria do jeito da sua casa, como Carro e gasolina › Estacionamento. Escolha a subcategoria na gaveta de cada compra.</p>
+      </div>
+      <form className="subcat-form" onSubmit={add}>
+        <select className="input" value={parent} onChange={(e) => setParent(e.target.value as PurchaseCategory)} aria-label="Categoria de cima">
+          {PURCHASE_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {LABEL[c]}
+            </option>
+          ))}
+        </select>
+        <input className="input" value={name} maxLength={40} placeholder="Nova subcategoria" aria-label="Nome da nova subcategoria" onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="btn primary" disabled={busy || !name.trim()}>
+          Criar
+        </button>
+      </form>
+      {groups.length === 0 ? (
+        <p className="ct-hint">Nenhuma subcategoria ainda.</p>
+      ) : (
+        <div className="subcat-groups">
+          {groups.map((g) => (
+            <div key={g.c}>
+              <span className="ct-eyebrow">
+                <Icon name={ICON[g.c]} /> {LABEL[g.c]}
+              </span>
+              <ul className="ct-rules">
+                {g.subs.map((x) =>
+                  editing?.id === x.id ? (
+                    <li key={x.id}>
+                      <input
+                        className="input ct-grow"
+                        autoFocus
+                        value={editing.name}
+                        maxLength={40}
+                        aria-label={`Novo nome de ${x.name}`}
+                        onChange={(e) => setEditing({ id: x.id, name: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") rename();
+                          if (e.key === "Escape") setEditing(null);
+                        }}
+                      />
+                      <button type="button" className="btn sm" onClick={() => setEditing(null)} disabled={busy}>
+                        Cancelar
+                      </button>
+                      <button type="button" className="btn sm primary" onClick={rename} disabled={busy}>
+                        Salvar
+                      </button>
+                    </li>
+                  ) : (
+                    <li key={x.id}>
+                      <span className="ct-grow">{x.name}</span>
+                      <button type="button" className="icon-btn" aria-label={`Renomear ${x.name}`} title="Renomear" onClick={() => setEditing({ id: x.id, name: x.name })}>
+                        <Icon name="pencil" />
+                      </button>
+                      <button type="button" className="icon-btn" aria-label={`Excluir ${x.name}`} title="Excluir" onClick={() => remove(x)} disabled={busy}>
+                        <Icon name="trash" />
+                      </button>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

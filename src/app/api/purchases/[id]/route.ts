@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { HttpError, apiContext, body, handler, json } from "@/lib/api";
 import { purchaseSchema } from "@/lib/schemas";
-import { assertCard, notFound, purchaseColumns, shareData, shareFields } from "@/lib/guards";
+import { assertCard, notFound, purchaseColumns, shareData, shareFields, subcategoryFields } from "@/lib/guards";
 
 type P = { params: Promise<{ id: string }> };
 
@@ -27,7 +27,7 @@ export const PATCH = handler(async (req: Request, { params }: P) => {
   }
   const updated = await prisma.cardPurchase.update({
     where: { id: p.id },
-    data: { ...purchaseColumns(data), ...shareData(share, true) },
+    data: { ...purchaseColumns(data), ...(await subcategoryFields(ctx.groupId, data, p)), ...shareData(share, true) },
     include: { splits: true },
   });
   return json(updated);

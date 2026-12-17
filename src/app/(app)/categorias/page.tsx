@@ -1,7 +1,7 @@
 import { requireContext } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { loadGroup, pageMonth } from "@/lib/data";
-import { categoryOf, ruleCategory } from "@/lib/categories";
+import { categoryOf, ruleMatch, subcategoryOf } from "@/lib/categories";
 import { installmentFor } from "@/lib/finance";
 import { purchasesByCategory } from "@/lib/insights";
 import { CategoriesView } from "./CategoriesView";
@@ -16,7 +16,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
     loadGroup(ctx.groupId, m),
     prisma.categoryRule.findMany({ where: { groupId: ctx.groupId }, orderBy: { keyword: "asc" } }),
   ]);
-  const ruleList = rules.map((r) => ({ keyword: r.keyword, category: r.category }));
+  const ruleList = rules.map((r) => ({ keyword: r.keyword, category: r.category, subcategoryId: r.subcategoryId }));
 
   // o mês em tela e os 5 anteriores, sem nenhum antes da primeira fatura importada
   const from = Math.max(m - 5, first ?? -Infinity);
@@ -33,16 +33,20 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
     .filter((p) => mine.has(p.id) || invoice.has(p.id))
     .map((p) => {
       const inst = installmentFor(p, m)!;
+      const auto = ruleMatch(p.description, ruleList, p.recurring);
       return {
         id: p.id,
         description: p.description,
         day: dayKey.format(p.purchasedAt ?? new Date()),
         installment: p.recurring ? "Assinatura" : inst.total > 1 ? `${inst.index}/${inst.total}` : "",
         category: categoryOf(p, ruleList),
+        sub: subcategoryOf(p, ruleList),
         /** categoria escolhida só para esta compra */
         manual: p.category ?? null,
         /** a que as palavras-chave dariam */
-        auto: ruleCategory(p.description, ruleList, p.recurring),
+        auto: auto.category,
+        /** a subcategoria que a palavra-chave do grupo daria */
+        autoSub: auto.subcategoryId,
         mine: mine.get(p.id) ?? 0,
         invoice: invoice.get(p.id) ?? 0,
       };
@@ -70,7 +74,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
       month={m}
       months={months}
       purchases={purchases}
-      rules={rules.map((r) => ({ id: r.id, keyword: r.keyword, category: r.category }))}
+      rules={rules.map((r) => ({ id: r.id, keyword: r.keyword, category: r.category, subcategoryId: r.subcategoryId }))}
       next={{ mine: nextOf("mine"), invoice: nextOf("invoice") }}
     />
   );

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { ACTIVE_PURCHASE } from "@/lib/data";
 import { apiContext, body, handler, json } from "@/lib/api";
 import { purchaseSchema } from "@/lib/schemas";
-import { assertCard, purchaseColumns, shareData, shareFields } from "@/lib/guards";
+import { assertCard, purchaseColumns, shareData, shareFields, subcategoryFields } from "@/lib/guards";
 import { brDay } from "@/lib/purchase-time";
 
 const createSchema = purchaseSchema.extend({
@@ -69,6 +69,7 @@ export const POST = handler(async (req: Request) => {
   const p = await prisma.cardPurchase.create({
     data: {
       ...purchaseColumns(data),
+      ...(await subcategoryFields(ctx.groupId, data)),
       ...shareData(share, false),
       purchasedAt: date,
       offInvoice: data.offInvoice ?? (tagging && (await statementCovers(ctx.groupId, data.cardId, data.firstMonth, date))),

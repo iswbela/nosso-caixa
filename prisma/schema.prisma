@@ -87,6 +87,7 @@ model Group {
   plans         Plan[]
   terminations  Termination[]
   categoryRules CategoryRule[]
+  subcategories Subcategory[]
 }
 
 model Membership {
@@ -213,14 +214,14 @@ model BankConnection {
 
 // Pessoa de fora do grupo com quem se divide gastos do cartão (ex.: "Maria Clara").
 model Contact {
-  id             String         @id @default(cuid())
+  id             String          @id @default(cuid())
   groupId        String
   createdById    String
   name           String
-  defaultPercent Int            @default(50) // parte dela nos gastos: 50 (meio a meio) ou 100 (tudo dela)
+  defaultPercent Int             @default(50) // parte dela nos gastos: 50 (meio a meio) ou 100 (tudo dela)
   photo          String? // foto pequena (JPEG em data URL), mostrada no lugar da inicial
-  createdAt      DateTime       @default(now())
-  group          Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt      DateTime        @default(now())
+  group          Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
   splits         PurchaseSplit[]
 
   @@index([groupId])
@@ -248,34 +249,37 @@ model StatementImport {
 }
 
 model CardPurchase {
-  id             String           @id @default(cuid())
-  groupId        String
-  cardId         String
-  createdById    String
-  description    String
-  amount         Int // valor total (ou valor mensal, se recorrente)
-  installments   Int              @default(1)
-  firstMonth     Int // mês da fatura da 1ª parcela
-  recurring      Boolean          @default(false) // assinatura: cobra todo mês a partir de firstMonth
-  endMonth       Int? // fim da recorrência (opcional)
-  shared         Boolean          @default(false) // dividida entre os membros do grupo pela regra da casa
-  splitMode      String           @default("EQUAL") // como dividir com as pessoas de `splits`: EQUAL | SHARES | VALUES
-  ownerWeight    Int              @default(1) // cotas de quem pagou no cartão (só vale em SHARES)
-  offInvoice     Boolean          @default(false) // só controle: não soma na fatura (o valor já está em outra compra dela)
-  importId       String? // fatura importada que criou esta compra
-  externalId     String? // id da transação na Pluggy (evita trazer a mesma compra duas vezes)
-  provisional    Boolean          @default(false) // veio do Open Finance e ainda não foi conferida com a fatura importada
-  category       String? // categoria escolhida só para esta compra (lib/categories.ts); null = a das palavras-chave
-  purchasedAt    DateTime         @default(now())
-  createdAt      DateTime         @default(now())
-  group          Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  card           Card             @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  import         StatementImport? @relation(fields: [importId], references: [id], onDelete: Cascade)
-  splits         PurchaseSplit[]
+  id            String           @id @default(cuid())
+  groupId       String
+  cardId        String
+  createdById   String
+  description   String
+  amount        Int // valor total (ou valor mensal, se recorrente)
+  installments  Int              @default(1)
+  firstMonth    Int // mês da fatura da 1ª parcela
+  recurring     Boolean          @default(false) // assinatura: cobra todo mês a partir de firstMonth
+  endMonth      Int? // fim da recorrência (opcional)
+  shared        Boolean          @default(false) // dividida entre os membros do grupo pela regra da casa
+  splitMode     String           @default("EQUAL") // como dividir com as pessoas de `splits`: EQUAL | SHARES | VALUES
+  ownerWeight   Int              @default(1) // cotas de quem pagou no cartão (só vale em SHARES)
+  offInvoice    Boolean          @default(false) // só controle: não soma na fatura (o valor já está em outra compra dela)
+  importId      String? // fatura importada que criou esta compra
+  externalId    String? // id da transação na Pluggy (evita trazer a mesma compra duas vezes)
+  provisional   Boolean          @default(false) // veio do Open Finance e ainda não foi conferida com a fatura importada
+  category      String? // categoria escolhida só para esta compra (lib/categories.ts); null = a das palavras-chave
+  subcategoryId String? // subcategoria escolhida só para esta compra (dentro de `category`)
+  purchasedAt   DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+  group         Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  card          Card             @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  import        StatementImport? @relation(fields: [importId], references: [id], onDelete: Cascade)
+  subcategory   Subcategory?     @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
+  splits        PurchaseSplit[]
 
   @@unique([cardId, externalId])
   @@index([groupId, cardId])
   @@index([importId])
+  @@index([subcategoryId])
 }
 
 // Pessoa com quem uma compra é dividida: alguém do grupo (userId) ou de fora (contactId).
@@ -432,13 +436,31 @@ model Alert {
 // Palavra-chave do grupo: toda compra cuja descrição tenha `keyword` (começando numa palavra) cai em `category`.
 // Vence as palavras-chave que já vêm com o app; a escolha feita numa compra vence esta.
 model CategoryRule {
-  id          String   @id @default(cuid())
-  groupId     String
-  createdById String
-  keyword     String // normalizada: minúsculas, sem acento
-  category    String
-  createdAt   DateTime @default(now())
-  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  id            String       @id @default(cuid())
+  groupId       String
+  createdById   String
+  keyword       String // normalizada: minúsculas, sem acento
+  category      String
+  subcategoryId String? // subcategoria do grupo dentro de `category` (opcional)
+  createdAt     DateTime     @default(now())
+  group         Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  subcategory   Subcategory? @relation(fields: [subcategoryId], references: [id], onDelete: SetNull)
 
   @@unique([groupId, keyword])
+}
+
+// Subcategoria criada pelo grupo dentro de uma categoria das compras (ex.: Carro e gasolina › Estacionamento).
+// Excluir não apaga nada: as compras e palavras-chave dela ficam só na categoria de cima.
+model Subcategory {
+  id        String         @id @default(cuid())
+  groupId   String
+  category  String // uma de PURCHASE_CATEGORIES (lib/categories.ts)
+  name      String
+  createdAt DateTime       @default(now())
+  group     Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  purchases CardPurchase[]
+  rules     CategoryRule[]
+
+  @@unique([groupId, category, name])
+  @@index([groupId])
 }
