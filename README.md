@@ -1,204 +1,221 @@
 # Nosso Caixa
 
-Finanças compartilhadas para casais, famílias e grupos (repúblicas, casa de praia…).
-Cada pessoa tem seu login e participa de um ou mais **grupos**; as contas da casa são
-divididas entre os membros e o sistema calcula quem devolve quanto para quem.
+Shared finances for couples, families and groups (shared houses, a beach house…).
+Each person has their own login and belongs to one or more **groups**; household bills are
+split among the members and the app works out who pays back how much to whom.
 
-## Funcionalidades
+## About the name
 
-- **Visão geral**: saldo previsto do mês, contas a pagar por dia de vencimento, divisão da casa
-  com acerto via Pix, cartões com fatura/limite livre/próximas faturas, custo de moradia e
-  destaques de valores estimados.
-- **Cards personalizáveis**: os espaços de "Divisão da casa" e "Moradia" podem ser trocados, por pessoa,
-  por Gastos por categoria, Próximos meses (sobra prevista), Assinaturas e parcelas ou Reserva — ou
-  ocultados. Útil para quem mora sozinho(a) ou não tem gastos com a casa.
-- **Login** com e-mail e senha (bcrypt) e sessão JWT em cookie `httpOnly`.
-- **Grupos e convites**: links de convite de uso único (válidos por 7 dias), donos e membros,
-  troca rápida entre grupos.
-- **Divisão**: proporcional à renda, partes iguais ou percentuais definidos.
-- **Contas** fixas, avulsas ou por N meses; da casa (divididas) ou pessoais; marcação de paga por mês.
-- **Cartões**: compras à vista, parceladas (até 24x) e assinaturas; cada compra vai para um
-  cartão e pode ser compartilhada com o grupo. A fatura tem filtro por texto e por pessoa
-  ("Só Maria"), que mostra quanto ela deve e qual é a sua parte nessas compras.
-- **Categorias**: as compras do cartão entram sozinhas em categorias amplas (Farmácia, Jogos, Roupas,
-  Pets, Carro e gasolina, Assinaturas, Contas, Emergência…) por palavras-chave ("Araujo" é Farmácia,
-  "PayPal" e "IOF" são Jogos, "Enjoei" é Roupas). Ao mudar a categoria de uma compra dá para levar as
-  parecidas junto, criando uma palavra-chave do grupo. A tela mostra a sua parte ou a fatura inteira por
-  categoria e o histórico dos últimos meses.
-- **Subcategorias**: cada grupo detalha as categorias do seu jeito (ex.: Carro e gasolina › Estacionamento de
-  shopping). A subcategoria é escolhida na gaveta da compra, onde também pode ser criada, e vale para as parecidas
-  junto com a palavra-chave. A tela de Categorias e o card do painel mostram quanto foi em cada uma.
-- **Lançar pelo chat**: botão flutuante em todas as telas. Frases livres, em qualquer ordem:
-  `mcdonalds 47 hoje`, `ontem uber 23,90`, `tênis 600 em 3x terça`. Citar uma pessoa cadastrada
-  divide o gasto com ela: `mcdonalds 47 hj maria clara` (use `100%` ou `metade` para mudar a divisão).
-  Dividir é categorizar, não lançar de novo: se a compra já está na fatura (mesmo valor, data próxima),
-  o chat só marca a divisão nela e o total da fatura não muda.
-- **Pessoas**: cadastro de quem divide gastos com você sem fazer parte do grupo, com divisão padrão
-  (meio a meio ou 100%) e o quanto cada uma deve no mês, com filtro por texto nos gastos.
-- **Fora da fatura**: um gasto dividido com uma pessoa pode ser só de controle ("Não somar na fatura"),
-  para quando o valor já está dentro de outra compra (ex.: fatura importada). Ele conta no que a pessoa
-  deve, mas não entra no total da fatura nem no limite do cartão.
-- **Alertas de gastos futuros**: lembretes com mensagem, valor e data limite opcional, que aparecem no
-  sino de avisos até serem marcados como resolvidos. Não entram em nenhuma conta nem no saldo; passada a
-  data limite, o alerta continua no sino como vencido.
-- **Importar fatura** (CSV ou OFX, formato Nubank): prévia com renomear, divisão por gasto e aviso de
-  duplicados. Cada importação entra em um cartão e fica no histórico, onde pode ser desfeita e refeita
-  sem apagar nada.
-- **Open Finance (Pluggy)**: cartões ligados ao banco recebem as compras novas sozinhos, uma vez por dia,
-  como **provisórias**. Ao importar a fatura, cada provisória é conferida com a linha real (sem duplicar e
-  mantendo a divisão já escolhida). Veja [Open Finance](#open-finance-pluggy).
-- **Renda**, **dia a dia**, **reserva** (com meta) e **fluxo de caixa** de 12 meses.
-- **Planejamento**: um wizard pergunta o objetivo, o gasto mensal previsto e o dinheiro extra que pode
-  entrar, e projeta quanto haverá no mês-alvo com as faturas, salários e contas reais. O plano guarda só
-  as respostas, então acompanha cada fatura importada. Pode ser ligado a uma **caixinha** da reserva.
-  A projeção continua além do mês-alvo (até 3 anos) e mostra **a partir de quando o plano cabe**, quanto
-  guardar a mais por mês para caber antes e os meses em que mais sobra; o alvo pode ser movido com um toque.
-- **Intercâmbio e viagem**: num plano de intercâmbio ficam salvas várias opções (destino, agência, semanas e
-  preço na moeda cotada) mais os outros custos (passagem, visto, custo de vida por semana); o plano compara
-  todas e diz em que mês cada uma cabe. Numa viagem, o orçamento pode ser montado item por item (hotel,
-  comida, transporte, passeios), por dia, por semana ou uma vez.
-- **Câmbio do dia**: euro, libra e dólares (US, CA, AU) convertidos para real pela cotação do dia, com margem
-  opcional para IOF e spread. A cotação vem de APIs públicas (AwesomeAPI, com a Frankfurter de reserva), fica
-  guardada por uma hora e, se a busca falhar, vale a última guardada. Há um conversor na tela de planejamento.
-- Tema claro/escuro e layout responsivo.
+*Nosso Caixa* is Portuguese for "our cash box" (roughly *NOH-soo KAI-shah*). In Brazil, *o caixa* is
+the money kept in one place to pay for things — a shop's till, or the household kitty a family or a
+couple chips in to. *Nosso* ("our") is the point of the app: the money for the house belongs to
+everyone in the group, and everyone can see where it goes. The same word shows up in *fluxo de
+caixa*, "cash flow", one of the app's screens.
+
+The app's interface is in Brazilian Portuguese, so the screen and button names below are given in
+Portuguese, with a translation where it helps.
+
+## Features
+
+- **Overview** (*Visão geral*): the month's projected balance, bills to pay by due date, the household
+  split with settlement via Pix, cards with current invoice / available limit / upcoming invoices,
+  housing cost, and highlights for estimated amounts.
+- **Customizable cards**: the "Household split" and "Housing" slots can be swapped, per person, for
+  Spending by category, Next months (projected surplus), Subscriptions and installments, or Reserve — or
+  hidden. Useful for people who live alone or have no household expenses.
+- **Login** with email and password (bcrypt) and a JWT session in an `httpOnly` cookie.
+- **Groups and invites**: single-use invite links (valid for 7 days), owners and members, quick switching
+  between groups.
+- **Splitting**: proportional to income, equal shares, or set percentages.
+- **Bills**: recurring, one-off, or for N months; household (split) or personal; marked as paid per month.
+- **Cards**: one-time purchases, installments (up to 24x) and subscriptions; each purchase goes on a card
+  and can be shared with the group. The invoice can be filtered by text and by person ("Só Maria", only
+  Maria), which shows how much she owes and what your share of those purchases is.
+- **Categories**: card purchases fall into broad categories on their own (Pharmacy, Games, Clothes, Pets,
+  Car and fuel, Subscriptions, Bills, Emergency…) by keyword ("Araujo" is Pharmacy, "PayPal" and "IOF" are
+  Games, "Enjoei" is Clothes). When you change a purchase's category, you can bring similar ones along by
+  creating a group keyword. The screen shows your share or the whole invoice by category, and the history
+  of recent months.
+- **Subcategories**: each group breaks categories down its own way (e.g. Car and fuel › Mall parking).
+  The subcategory is picked in the purchase's category sheet, where it can also be created, and it applies
+  to similar purchases along with the keyword. The Categories screen and the dashboard card show how much
+  went to each one.
+- **Add from the chat**: a floating button on every screen. Free-form sentences, in any order (in
+  Portuguese): `mcdonalds 47 hoje` (today), `ontem uber 23,90` (yesterday), `tênis 600 em 3x terça`
+  (sneakers, 3 installments, Tuesday). Mentioning a saved person splits the expense with them:
+  `mcdonalds 47 hj maria clara` (use `100%` or `metade`, half, to change the split). Splitting tags a
+  purchase, it doesn't add it again: if the purchase is already on the invoice (same amount, nearby date),
+  the chat only marks the split on it and the invoice total doesn't change.
+- **People** (*Pessoas*): people who split expenses with you without being in the group, with a default
+  split (half or 100%) and how much each one owes in the month, with a text filter over the expenses.
+- **Off-invoice** (*Não somar na fatura*): an expense split with someone can be tracking-only, for when the
+  amount is already inside another purchase (e.g. an imported invoice). It counts toward what the person
+  owes, but not toward the invoice total or the card limit.
+- **Future expense alerts**: reminders with a message, amount and optional due date that show up under the
+  notification bell until marked as resolved. They don't count toward any bill or the balance; past the due
+  date, the alert stays under the bell as overdue.
+- **Invoice import** (CSV or OFX, Nubank format): preview with renaming, per-expense split and duplicate
+  warnings. Each import goes onto one card and stays in the history, where it can be undone and redone
+  without deleting anything.
+- **Open Finance (Pluggy)**: cards linked to the bank receive new purchases on their own, once a day, as
+  **provisional**. When the invoice is imported, each provisional purchase is matched with the real line
+  (no duplicates, and the chosen split is kept). See [Open Finance](#open-finance-pluggy).
+- **Income** (*renda*), **day-to-day** (*dia a dia*) budget, **reserve** (*reserva*, with a goal) and a
+  12-month **cash flow** (*fluxo de caixa*).
+- **Planning** (*Planejamento*): a wizard asks for the goal, the expected monthly spending and any extra
+  money that may come in, and projects how much there will be in the target month using the real invoices,
+  salaries and bills. The plan only stores the answers, so it follows every imported invoice. It can be
+  linked to a reserve **savings box** (*caixinha*). The projection continues past the target month (up to
+  3 years) and shows **from when the plan fits**, how much more to save each month for it to fit sooner,
+  and the months with the most left over; the target can be moved with a tap.
+- **Exchange programs and trips**: an exchange-program plan stores several options (destination, agency,
+  weeks and price in the quoted currency) plus the other costs (flights, visa, weekly living costs); the plan
+  compares them all and says in which month each one fits. For a trip, the budget can be built item by item
+  (hotel, food, transport, tours), per day, per week or as a one-off.
+- **Daily exchange rate**: euro, pound and dollars (US, CA, AU) converted to reais at the day's rate, with
+  an optional margin for IOF (Brazil's tax on foreign transactions) and spread. The rate comes from public
+  APIs (AwesomeAPI, with Frankfurter as a fallback), is cached for an hour and, if the lookup fails, the last
+  cached one is used. There's a converter on the planning screen.
+- Light/dark theme and responsive layout.
 
 ## Stack
 
 Next.js 15 (App Router) · React 19 · TypeScript · Prisma 6 · PostgreSQL · Zod · jose · bcryptjs.
 
-Valores monetários são guardados em **centavos (inteiros)** e meses como índice
-`ano * 12 + (mês - 1)`. As regras de negócio ficam em [src/lib/finance.ts](src/lib/finance.ts),
-sem dependência do banco, com testes em [src/lib/finance.test.ts](src/lib/finance.test.ts).
+Money is stored in **cents (integers)** and months as the index `year * 12 + (month - 1)`. The business
+rules live in [src/lib/finance.ts](src/lib/finance.ts), with no database dependency, and are tested in
+[src/lib/finance.test.ts](src/lib/finance.test.ts).
 
-## Rodando localmente
+## Running locally
 
-Pré-requisitos: Node 20+ e Docker.
+Requirements: Node 20+ and Docker.
 
 ```bash
-cp .env.example .env          # ajuste AUTH_SECRET
-docker compose up -d db       # sobe só o PostgreSQL
+cp .env.example .env          # set AUTH_SECRET
+docker compose up -d db       # starts only PostgreSQL
 npm install
-npm run db:deploy             # aplica as migrações
-npm run db:seed               # (opcional) dados de demonstração
-npm run db:seed:homolog       # (opcional) usuário de homologação com todas as telas preenchidas
+npm run db:deploy             # applies the migrations
+npm run db:seed               # (optional) demo data
+npm run db:seed:homolog       # (optional) staging user with every screen filled in
 npm run dev
 ```
 
-Acesse http://localhost:3000. Com o seed, entre com `demo@nossocaixa.app` / `demo12345`
-(ou `esposa@nossocaixa.app`, mesma senha) e navegue até **Dezembro 2026**.
+Open http://localhost:3000. With the seed, sign in with `demo@nossocaixa.app` / `demo12345`
+(or `esposa@nossocaixa.app`, same password) and go to **Dezembro 2026** (December 2026).
 
-O seed de homologação cria `homolog@nossocaixa.app` / `homolog123` (parceiro: `homolog2@nossocaixa.app`)
-com renda, contas, cartões, pessoas, importações, reserva, caixinhas, planos e alertas — gastos
-compartilhados e individuais, em meses relativos ao mês atual. `npm run db:seed:homolog -- --reset` recria.
+The staging seed creates `homolog@nossocaixa.app` / `homolog123` (partner: `homolog2@nossocaixa.app`)
+with income, bills, cards, people, imports, reserve, savings boxes, plans and alerts — shared and
+individual expenses, in months relative to the current month. `npm run db:seed:homolog -- --reset`
+recreates it.
 
-Tudo em containers (banco + app, com seed demo):
+Everything in containers (database + app, with the demo seed):
 
 ```bash
 docker compose up --build
 ```
 
-Testes e checagem de tipos:
+Tests and type checking:
 
 ```bash
 npm test
 npm run typecheck
 ```
 
-## Publicação (Vercel + Neon)
+## Deployment (Vercel + Neon)
 
 Site: **https://nosso-caixa-phi.vercel.app**
 
-O site oficial roda na **Vercel**, com o banco **Neon** (PostgreSQL serverless). Nenhum dos
-dois "dorme" como o plano grátis do Render: as funções sobem em milissegundos e o Neon
-acorda em menos de 1 segundo.
+The official site runs on **Vercel**, with a **Neon** database (serverless PostgreSQL). Neither one
+"sleeps" like Render's free tier: functions start in milliseconds and Neon wakes up in under a second.
 
-Cada push na `main` gera uma nova publicação automaticamente. No plano Hobby, a Vercel
-bloqueia commits cujo e-mail de autor não está vinculado à conta do GitHub; por isso este
-repositório usa um `user.email` local (`git config user.email`) igual ao da conta. O build da Vercel roda o
-script `vercel-build`, que aplica as migrações (`prisma migrate deploy`) antes do `next build`.
+Every push to `main` triggers a new deployment automatically. On the Hobby plan, Vercel blocks commits
+whose author email isn't linked to the GitHub account; that's why this repository uses a local
+`user.email` (`git config user.email`) matching the account's. The Vercel build runs the `vercel-build`
+script, which applies the migrations (`prisma migrate deploy`) before `next build`.
 
-Configuração (uma vez só):
+Setup (one time only):
 
-1. Na Vercel, **Add New → Project** e importe o repositório `nosso-caixa` do GitHub.
-2. No projeto, aba **Storage → Create Database → Neon** e conecte ao projeto. Isso cria
-   `DATABASE_URL` (com pool) e `DATABASE_URL_UNPOOLED` (direta) nos três ambientes.
-3. Em **Settings → Environment Variables**, crie `AUTH_SECRET` com um valor aleatório de
-   pelo menos 32 caracteres (`openssl rand -base64 48`). `APP_URL` é opcional: sem ela, os
-   links de convite usam o próprio domínio do site.
-4. **Deployments → Redeploy**. O primeiro deploy cria as tabelas.
+1. On Vercel, **Add New → Project** and import the `nosso-caixa` repository from GitHub.
+2. In the project, **Storage → Create Database → Neon** and connect it to the project. This creates
+   `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) in all three environments.
+3. In **Settings → Environment Variables**, create `AUTH_SECRET` with a random value of at least
+   32 characters (`openssl rand -base64 48`). `APP_URL` is optional: without it, invite links use the
+   site's own domain.
+4. **Deployments → Redeploy**. The first deployment creates the tables.
 
-Para criar os usuários demo no banco da Vercel, rode localmente apontando para o Neon:
-`DATABASE_URL="<url do neon>" npm run db:seed`.
+To create the demo users in the Vercel database, run locally against Neon:
+`DATABASE_URL="<neon url>" npm run db:seed`.
 
 ## Open Finance (Pluggy)
 
-Opcional. Usa o **Meu Pluggy**, gratuito para uso pessoal (até 5 conexões, sem uso comercial).
-O acesso é só de leitura, o login é feito no próprio banco, e o app guarda apenas o id do item da Pluggy.
+Optional. It uses **Meu Pluggy**, free for personal use (up to 5 connections, no commercial use). Access
+is read-only, you sign in on the bank's own site, and the app stores only the Pluggy item id.
 
-1. Crie a conta em **dashboard.pluggy.ai** e conecte seus bancos em **meu.pluggy.ai**.
-2. No dashboard, ative o conector **MeuPluggy** (Customization → Connectors) e crie o item em
-   Applications → Demo → Connect Account → MeuPluggy. Copie o **id do item**, o **Client ID** e o **Client Secret**.
-3. Defina no servidor (Vercel → Environment Variables, ou `.env` local):
+1. Create an account at **dashboard.pluggy.ai** and connect your banks at **meu.pluggy.ai**.
+2. In the dashboard, enable the **MeuPluggy** connector (Customization → Connectors) and create the item
+   under Applications → Demo → Connect Account → MeuPluggy. Copy the **item id**, the **Client ID** and the
+   **Client Secret**.
+3. Set them on the server (Vercel → Environment Variables, or a local `.env`):
 
-| Variável | Descrição |
+| Variable | Description |
 | --- | --- |
-| `PLUGGY_CLIENT_ID` / `PLUGGY_CLIENT_SECRET` | Credenciais da Pluggy. Só no servidor, nunca no navegador |
-| `CRON_SECRET` | Segredo da tarefa diária (`vercel.json` agenda `GET /api/cron/bank-sync` às 8h de Brasília; a Vercel envia `Authorization: Bearer $CRON_SECRET`) |
-| `PLUGGY_WEBHOOK_SECRET` | Opcional. Para receber avisos da Pluggy em `POST /api/webhooks/pluggy`: cadastre o webhook com o cabeçalho `X-Webhook-Secret` |
+| `PLUGGY_CLIENT_ID` / `PLUGGY_CLIENT_SECRET` | Pluggy credentials. Server only, never in the browser |
+| `CRON_SECRET` | Secret for the daily job (`vercel.json` schedules `GET /api/cron/bank-sync` at 8 a.m. Brasília time; Vercel sends `Authorization: Bearer $CRON_SECRET`) |
+| `PLUGGY_WEBHOOK_SECRET` | Optional. To receive Pluggy notifications at `POST /api/webhooks/pluggy`: register the webhook with the `X-Webhook-Secret` header |
 
-4. No app, em **Importar**, cole o id do item, ligue cada cartão do app ao cartão do banco e escolha
-   a partir de que dia trazer as compras (as anteriores entram pela fatura importada).
+4. In the app, under **Importar** (Import), paste the item id, link each card in the app to the bank's card
+   and choose from which day to bring in purchases (earlier ones come in through the imported invoice).
 
-Limites: a Pluggy atualiza os dados do banco uma vez por dia (não é tempo real), e a autorização do
-Meu Pluggy vale 1 ano. Depois disso é preciso entrar de novo em meu.pluggy.ai (o app avisa).
+Limits: Pluggy updates the bank data once a day (it isn't real time), and the Meu Pluggy authorization
+lasts 1 year. After that you need to sign in again at meu.pluggy.ai (the app warns you).
 
-## Subindo em outra nuvem (Docker)
+## Deploying to another cloud (Docker)
 
-O app é **stateless** (sessão em JWT, nada em disco), então escala horizontalmente atrás
-de um load balancer. A imagem Docker usa o build `standalone` do Next.js e aplica as
-migrações na subida (`prisma migrate deploy`, que usa lock no banco e é seguro com várias réplicas).
+The app is **stateless** (JWT session, nothing on disk), so it scales horizontally behind a load balancer.
+The Docker image uses Next.js's `standalone` build and applies the migrations on startup
+(`prisma migrate deploy`, which takes a database lock and is safe with several replicas).
 
-1. Crie um PostgreSQL gerenciado (Azure Database for PostgreSQL, AWS RDS, Google Cloud SQL,
-   Neon, Supabase…), com encoding **UTF-8**.
-2. Gere a imagem: `docker build -t nosso-caixa .` e envie para o registry do provedor.
-3. Rode o container (Azure Container Apps, AWS ECS/App Runner, Cloud Run, Fly.io, Render…)
-   expondo a porta **3000** com as variáveis:
+1. Create a managed PostgreSQL (Azure Database for PostgreSQL, AWS RDS, Google Cloud SQL, Neon,
+   Supabase…), with **UTF-8** encoding.
+2. Build the image: `docker build -t nosso-caixa .` and push it to the provider's registry.
+3. Run the container (Azure Container Apps, AWS ECS/App Runner, Cloud Run, Fly.io, Render…) exposing port
+   **3000** with these variables:
 
-| Variável | Obrigatória | Descrição |
+| Variable | Required | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | sim | String de conexão do PostgreSQL (use `?sslmode=require` em bancos gerenciados) |
-| `AUTH_SECRET` | sim | Segredo das sessões, mínimo 32 caracteres (`openssl rand -base64 48`). Guarde no cofre de segredos do provedor |
-| `APP_URL` | sim | URL pública (ex.: `https://nossocaixa.seudominio.com`), usada nos links de convite |
-| `SEED_DEMO` | não | `true` cria os usuários demo na subida. Deixe desligado em produção |
-| `SKIP_MIGRATIONS` | não | `true` para não migrar na subida (se você migrar via pipeline) |
+| `DATABASE_URL` | yes | PostgreSQL connection string (use `?sslmode=require` on managed databases) |
+| `AUTH_SECRET` | yes | Session secret, at least 32 characters (`openssl rand -base64 48`). Keep it in the provider's secret store |
+| `APP_URL` | yes | Public URL (e.g. `https://nossocaixa.yourdomain.com`), used in invite links |
+| `SEED_DEMO` | no | `true` creates the demo users on startup. Leave it off in production |
+| `SKIP_MIGRATIONS` | no | `true` to skip migrating on startup (if you migrate in a pipeline) |
 
-4. Health check: `GET /api/health` (retorna 503 se o banco estiver fora).
-5. Sirva por HTTPS. O cookie de sessão é `Secure` em produção.
+4. Health check: `GET /api/health` (returns 503 if the database is down).
+5. Serve over HTTPS. The session cookie is `Secure` in production.
 
-### Para escalar mais
+### Scaling further
 
-- Use um pool de conexões (PgBouncer, ou `connection_limit` na `DATABASE_URL`) quando houver muitas réplicas.
-- O rate limit de login/cadastro ([src/lib/rate-limit.ts](src/lib/rate-limit.ts)) fica em memória, por
-  instância. Com várias réplicas, troque por Redis/Upstash ou pelo rate limit do gateway/WAF.
-- Todas as consultas são filtradas por `groupId`, com índices nas tabelas.
+- Use a connection pool (PgBouncer, or `connection_limit` in `DATABASE_URL`) when there are many replicas.
+- The login/sign-up rate limit ([src/lib/rate-limit.ts](src/lib/rate-limit.ts)) is in memory, per
+  instance. With several replicas, replace it with Redis/Upstash or the gateway/WAF rate limit.
+- Every query is filtered by `groupId`, with indexes on the tables.
 
-## Versões
+## Versions
 
-A versão fica no `package.json` e aparece no rodapé do menu. Formato `1.MINOR.PATCH`, e
-**todo commit sobe a versão**:
+The version lives in `package.json` and shows in the menu footer. Format `1.MINOR.PATCH`, and
+**every commit bumps the version**:
 
-- funcionalidade nova: sobe o número do meio e zera o último (`1.4.0` -> `1.5.0`);
-- correção de bug: sobe o último (`1.4.0` -> `1.4.1`).
+- new feature: bump the middle number and reset the last one (`1.4.0` -> `1.5.0`);
+- bug fix: bump the last one (`1.4.0` -> `1.4.1`).
 
-Atualize `package.json` e os dois campos `version` do topo do `package-lock.json` no mesmo commit.
+Update `package.json` and the two `version` fields at the top of `package-lock.json` in the same commit.
 
-## Estrutura
+## Structure
 
 ```
-prisma/              schema, migrações e seed demo
-src/app/(app)/       páginas autenticadas (visão geral, fluxo, cartões, planejamento, casa, reserva, renda, contas)
-src/app/api/         API REST (auth, grupos, convites, contas, cartões, compras, pagamentos…)
-src/app/login|cadastro|convite/   telas públicas
-src/components/      UI (painel, formulários, sidebar, ilustrações)
-src/lib/             regras de negócio, autenticação, validação, acesso ao banco
+prisma/              schema, migrations and demo seed
+src/app/(app)/       authenticated pages (overview, cash flow, cards, planning, house, reserve, income, bills)
+src/app/api/         REST API (auth, groups, invites, bills, cards, purchases, payments…)
+src/app/login|cadastro|convite/   public screens (login, sign-up, invite)
+src/components/      UI (dashboard, forms, sidebar, illustrations)
+src/lib/             business rules, authentication, validation, database access
 ```
