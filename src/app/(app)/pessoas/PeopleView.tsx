@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/components/AppProvider";
 import type { PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
+import { PersonPdfModal } from "@/components/PersonPdfModal";
 import { firstName } from "@/components/Share";
 import { SplitButton } from "@/components/split/SplitSheet";
 import { Avatar, SearchBox, initial as initialOf } from "@/components/ui";
@@ -13,6 +14,7 @@ import { matchesQuery } from "@/lib/search";
 import { brl } from "@/lib/money";
 import { MONTHS_SHORT, monthKey, monthLabel } from "@/lib/month";
 import { exportInvoicePdf, slug } from "@/lib/pdf-export";
+import { personTotals } from "@/lib/person-invoice";
 import { squarePhoto } from "@/lib/photo";
 import { CONTACT_COLORS } from "@/lib/people";
 
@@ -330,10 +332,13 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
   const [form, setForm] = useState<{ initial?: ContactItem } | null>(null);
   const [queries, setQueries] = useState<Record<string, string>>({});
   const [exporting, setExporting] = useState<string | null>(null);
+  // PDF pedido: antes de gerar, a janela pergunta quanto a pessoa já pagou
+  const [pdf, setPdf] = useState<{ c: ContactItem; items: Item[]; query: string } | null>(null);
+  const askPdf = (c: ContactItem, items: Item[], query: string) => setPdf({ c, items, query });
   const total = contacts.reduce((s, c) => s + c.total, 0);
 
-  /** Exporta os gastos da pessoa que estão na tabela (respeita o filtro de texto). */
-  async function exportPdf(c: ContactItem, items: ContactItem["items"], query: string) {
+  /** Exporta os gastos da pessoa que estão na tabela (respeita o filtro de texto), abatendo o que ela já pagou. */
+  async function exportPdf({ c, items, query }: { c: ContactItem; items: Item[]; query: string }, paid: number) {
     setExporting(c.id);
     try {
       const name = firstName(c.name);
@@ -350,11 +355,14 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
           part: i.part,
           offInvoice: i.purchase.offInvoice,
         })),
-        totals: [
-          ["Total na fatura", brl(items.reduce((s, i) => s + (i.purchase.offInvoice ? 0 : i.amount), 0))],
-          [`${name} deve`, brl(items.reduce((s, i) => s + i.part, 0))],
-        ],
+        totals: personTotals(
+          name,
+          items.reduce((s, i) => s + (i.purchase.offInvoice ? 0 : i.amount), 0),
+          sumPart(items),
+          paid,
+        ),
       });
+      setPdf(null);
     } catch {
       toast("Não foi possível gerar o PDF");
     } finally {
@@ -387,7 +395,7 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
         </section>
       ) : (
         <>
-          <MobilePeople month={month} contacts={contacts} total={total} exporting={exporting} onExport={exportPdf} onNew={() => setForm({})} onEdit={(c) => setForm({ initial: c })} />
+          <MobilePeople month={month} contacts={contacts} total={total} exporting={exporting} onExport={askPdf} onNew={() => setForm({})} onEdit={(c) => setForm({ initial: c })} />
           <div className="desk-only pp-web">
           {contacts.length > 1 && (
             <section className="panel stat">
@@ -413,7 +421,7 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
                       {brl(c.total)}
                     </b>
                   </div>
-                  <button className="btn sm" disabled={items.length === 0 || exporting === c.id} onClick={() => exportPdf(c, items, query)}>
+                  <button className="btn sm" disabled={items.length === 0 || exporting === c.id} onClick={() => askPdf(c, items, query)}>
                     <Icon name="download" /> {exporting === c.id ? "Gerando…" : "Exportar PDF"}
                   </button>
                   <button className="icon-btn" aria-label={`Editar ${c.name}`} onClick={() => setForm({ initial: c })}>
@@ -497,6 +505,16 @@ export function PeopleView({ month, contacts }: { month: number; contacts: Conta
           })}
           </div>
         </>
+      )}
+
+      {pdf && (
+        <PersonPdfModal
+          name={firstName(pdf.c.name)}
+          owed={sumPart(pdf.items)}
+          busy={exporting === pdf.c.id}
+          onClose={() => setPdf(null)}
+          onExport={(paid) => exportPdf(pdf, paid)}
+        />
       )}
 
       {form && (
