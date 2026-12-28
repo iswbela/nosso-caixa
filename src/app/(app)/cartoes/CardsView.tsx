@@ -8,6 +8,7 @@ import type { CardData, PurchaseData } from "@/components/Forms";
 import { Icon } from "@/components/Icons";
 import { ImportStatement } from "@/components/ImportStatement";
 import { InvoiceTimeline } from "@/components/InvoiceTimeline";
+import { PersonPdfModal } from "@/components/PersonPdfModal";
 import { Amount, Avatar, SearchBox } from "@/components/ui";
 import { firstName } from "@/components/Share";
 import { splitLabel, splitValueOf } from "@/components/split/SplitEditor";
@@ -15,6 +16,7 @@ import { SplitButton, SplitSheet } from "@/components/split/SplitSheet";
 import { brl, money, pct } from "@/lib/money";
 import { MONTHS_SHORT, dateInMonth, monthKey, monthLabel, monthNum, monthShortLabel } from "@/lib/month";
 import { exportInvoicePdf, slug } from "@/lib/pdf-export";
+import { personTotals } from "@/lib/person-invoice";
 import { contactPart, involvesContact, memberPart, ownCost, splitParts, type cardSummary } from "@/lib/finance";
 import { matchesQuery } from "@/lib/search";
 
@@ -83,9 +85,12 @@ export function CardsView({
   const provisionalCount = (cur?.items ?? []).filter((i) => i.purchase.provisional).length;
   const cols = contact ? 7 : 6;
   const [exporting, setExporting] = useState(false);
+  const [askPaid, setAskPaid] = useState(false);
+  /** Com "Só fulano", pergunta antes quanto a pessoa já pagou; com todas as compras, exporta direto. */
+  const startExport = () => (contact ? setAskPaid(true) : exportPdf());
 
   /** Exporta o que está na tabela: respeita "Todas" / "Só fulano" e o filtro de texto. */
-  async function exportPdf() {
+  async function exportPdf(paid = 0) {
     if (!cur) return;
     setExporting(true);
     try {
@@ -104,13 +109,9 @@ export function CardsView({
           part: contact ? contactPart(i.purchase, i.amount, contact.id) : undefined,
           offInvoice: i.purchase.offInvoice,
         })),
-        totals: contact
-          ? [
-              ["Total na fatura", brl(itemsTotal)],
-              [`${contactName} deve`, brl(contactTotal)],
-            ]
-          : [["Total na fatura", brl(itemsTotal)]],
+        totals: contact ? personTotals(contactName!, itemsTotal, contactTotal, paid) : [{ label: "Total na fatura", value: brl(itemsTotal) }],
       });
+      setAskPaid(false);
     } catch {
       toast("Não foi possível gerar o PDF");
     } finally {
@@ -196,7 +197,7 @@ export function CardsView({
               totals={{ items: itemsTotal, contact: contactTotal, own: ownTotal }}
               provisionalCount={provisionalCount}
               exporting={exporting}
-              onExport={exportPdf}
+              onExport={startExport}
             />
           )}
 
@@ -216,7 +217,7 @@ export function CardsView({
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button className="btn" disabled={items.length === 0 || exporting} onClick={exportPdf}>
+                  <button className="btn" disabled={items.length === 0 || exporting} onClick={startExport}>
                     <Icon name="download" /> {exporting ? "Gerando…" : "Exportar PDF"}
                   </button>
                   <button className="btn" onClick={() => openForm({ type: "card", initial: cur.raw })}>
@@ -360,6 +361,10 @@ export function CardsView({
             </section>
           )}
         </>
+      )}
+
+      {askPaid && contact && (
+        <PersonPdfModal name={firstName(contact.name)} owed={contactTotal} busy={exporting} onClose={() => setAskPaid(false)} onExport={exportPdf} />
       )}
 
       {importing && <ImportStatement onClose={() => setImporting(false)} initialCard={cur?.id} />}

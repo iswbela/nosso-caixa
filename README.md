@@ -30,7 +30,9 @@ Portuguese, with a translation where it helps.
 - **Bills**: recurring, one-off, or for N months; household (split) or personal; marked as paid per month.
 - **Cards**: one-time purchases, installments (up to 24x) and subscriptions; each purchase goes on a card
   and can be shared with the group. The invoice can be filtered by text and by person ("Só Maria", only
-  Maria), which shows how much she owes and what your share of those purchases is.
+  Maria), which shows how much she owes and what your share of those purchases is. When exporting a
+  person's PDF you can enter how much they have already paid: it shows in green and is deducted from
+  what they owe.
 - **Categories**: card purchases fall into broad categories on their own (Pharmacy, Games, Clothes, Pets,
   Car and fuel, Subscriptions, Bills, Emergency…) by keyword ("Araujo" is Pharmacy, "PayPal" and "IOF" are
   Games, "Enjoei" is Clothes). When you change a purchase's category, you can bring similar ones along by

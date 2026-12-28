@@ -1,6 +1,7 @@
 "use client";
 
 import { brl } from "@/lib/money";
+import type { PdfTotal } from "@/lib/person-invoice";
 
 /** Uma linha do PDF: `day` é a data da compra (AAAA-MM-DD). */
 export interface PdfRow {
@@ -22,8 +23,8 @@ export interface PdfInvoice {
   rows: PdfRow[];
   /** nome da coluna de parte da pessoa ("Parte de Maria"); sem ele, a coluna não aparece */
   partLabel?: string;
-  /** linhas de resumo no fim: [rótulo, valor] */
-  totals: [string, string][];
+  /** linhas de resumo no fim */
+  totals: PdfTotal[];
 }
 
 /** "2026-10-25" -> "25/10/2026" */
@@ -89,7 +90,7 @@ export async function exportInvoicePdf(inv: PdfInvoice) {
   let y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 20;
   const right = doc.internal.pageSize.getWidth() - margin;
   doc.setFontSize(10);
-  for (const [label, value] of inv.totals) {
+  for (const { label, value, tone } of inv.totals) {
     if (y > doc.internal.pageSize.getHeight() - 50) {
       doc.addPage();
       y = 50;
@@ -97,7 +98,9 @@ export async function exportInvoicePdf(inv: PdfInvoice) {
     doc.setFont("helvetica", "normal");
     doc.text(label, right - 110, y, { align: "right" });
     doc.setFont("helvetica", "bold");
+    if (tone === "paid") doc.setTextColor(22, 163, 74);
     doc.text(value, right, y, { align: "right" });
+    doc.setTextColor(0);
     y += 16;
   }
 
