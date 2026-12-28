@@ -133,7 +133,8 @@ The official site runs on **Vercel**, with a **Neon** database (serverless Postg
 Every push to `main` triggers a new deployment automatically. On the Hobby plan, Vercel blocks commits
 whose author email isn't linked to the GitHub account; that's why this repository uses a local
 `user.email` (`git config user.email`) matching the account's. The Vercel build runs the `vercel-build`
-script, which applies the migrations (`prisma migrate deploy`) before `next build`.
+script, which applies the migrations (`prisma migrate deploy`) before `next build`. Only the production
+deployment migrates: branch previews share the production database, so they skip this step.
 
 Setup (one time only):
 
